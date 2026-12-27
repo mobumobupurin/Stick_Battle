@@ -113,3 +113,12 @@ test('INCRE DICE: upgrades, auto roll, offline and prestige',()=>{
  assert.equal(n.owned.white,50);assert.equal(n.owned.ruby,3);assert.equal(n.auto,15);assert.equal(n.money,0);
  assert.equal(D.normalize({v:1,money:5}).money,0,'old format starts fresh');
 });
+
+test('INCREMENTAL WORLD blocks double-tap zoom and the copy menu on phones',()=>{
+ const page=read('incremental/index.html'),css=read('incremental/iw.css');
+ assert.match(page,/user-scalable=no/);
+ assert.match(page,/'touchend'[\s\S]*passive:false/);
+ assert.match(page,/contextmenu/);assert.match(page,/selectstart/);
+ assert.match(css,/-webkit-touch-callout:none/);assert.match(css,/touch-action:manipulation/);
+ assert.match(read('incremental/dice.js'),/'touchstart',e=>\{if\(!e\.target\.closest\('button:not\(\.dx-die\)'\)\)e\.preventDefault\(\);\},\{passive:false\}/);
+});
