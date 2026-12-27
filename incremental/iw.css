@@ -129,11 +129,10 @@ body[data-view=dice] main{max-width:none;padding:0}
 .dx-hint{position:absolute;left:0;right:0;bottom:16px;text-align:center;font:700 14px var(--px);color:#ffffffcc;text-shadow:1px 1px 0 #000;pointer-events:none;animation:dxBlink 1.2s steps(2) infinite}
 @keyframes dxBlink{50%{opacity:.35}}
 
-.dx-die{--sz:clamp(22px,2.2vw,30px);position:absolute;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);width:var(--sz);height:var(--sz);padding:calc(var(--sz)*.12);margin:calc(var(--sz)*-.5) 0 0 calc(var(--sz)*-.5);border:2px solid #111;border-radius:calc(var(--sz)*.18);background:#f4f1ea;box-shadow:inset -2px -2px 0 #c9c3b5,0 2px 0 #0006;transform:rotate(var(--r,0deg));transition:left var(--t,.7s) cubic-bezier(.2,.8,.3,1),top var(--t,.7s) cubic-bezier(.2,.8,.3,1),transform var(--t,.7s) cubic-bezier(.2,.8,.3,1);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dx-die{--sz:clamp(22px,2.2vw,30px);position:absolute;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);width:var(--sz);height:var(--sz);padding:calc(var(--sz)*.12);margin:calc(var(--sz)*-.5) 0 0 calc(var(--sz)*-.5);border:2px solid #111;border-radius:calc(var(--sz)*.18);background:#f4f1ea;box-shadow:inset -2px -2px 0 #c9c3b5,0 2px 0 #0006;left:0;top:0;will-change:transform;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .dx-die i{display:block;margin:auto;width:66%;aspect-ratio:1;border-radius:22%}
 .dx-die i.on{background:#111}
-.dx-die.rolling{animation:dxHop var(--t,.7s) ease-out}
-@keyframes dxHop{0%{scale:1}35%{scale:1.45;filter:drop-shadow(0 8px 5px #0007)}100%{scale:1}}
+.dx-die.air{z-index:3;box-shadow:inset -2px -2px 0 rgba(0,0,0,.18),6px 10px 6px #0007}
 .dx-die.drop{animation:dxDrop .45s cubic-bezier(.3,1.4,.5,1)}
 @keyframes dxDrop{0%{scale:2.2;opacity:0}100%{scale:1;opacity:1}}
 .dx-die.t-bronze{background:#e08a3a;box-shadow:inset -2px -2px 0 #a85a1c,0 2px 0 #0006}.dx-die.t-bronze i.on{background:#3a1a00}
@@ -221,3 +220,10 @@ button.dx-item:disabled .dx-c{color:#ff3b3b}
 .dx-skill .dx-gold{background:#c79bff;box-shadow:0 4px 0 #5a3a8a}
 .dx-skill .dx-gold:disabled{background:#333;box-shadow:none}
 @media (max-width:820px){.dx-tabs button{font-size:12px;padding:8px 2px}.dx-name{display:none}}
+.dx-snd{border:2px solid #ffffff55;background:#0008;color:#fff;border-radius:4px;padding:5px 8px;font:900 13px var(--px);line-height:1}
+.dx-snd.sleep{background:#d8e85a;color:#111;border-color:#d8e85a;animation:dxBlink 1.2s steps(2) infinite}
+.dx-combo{position:absolute;left:50%;top:13%;z-index:4;transform:translateX(-50%);pointer-events:none;font:900 22px var(--px);color:#fff;text-shadow:2px 2px 0 #000,0 0 14px #ffd84a;white-space:nowrap}
+.dx-combo b{font-size:40px;color:#ffd84a}
+.dx-combo span{color:#d8e85a}
+.dx-combo.bump{animation:dxBump .18s ease-out}
+@keyframes dxBump{0%{scale:1.18}100%{scale:1}}

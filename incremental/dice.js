@@ -100,7 +100,12 @@ const DiceSim=(()=>{
  function gain(s,money,dm=0){s.money+=money;s.run+=money;s.allTime+=money;s.dm+=dm;s.allDm+=dm;}
  function roll(s,id,rng=Math.random){
   if(!T[id])return null;
-  const face=rollFace(s,rng),money=payout(s,id,face),dm=dmPerRoll(s,id);
+  return settle(s,id,rollFace(s,rng));
+ }
+ // 出目が決まったあとの精算（画面では転がり始めに出目を決め、着地したときに精算する）
+ function settle(s,id,face){
+  if(!T[id]||!(face>=1&&face<=6))return null;
+  const money=payout(s,id,face),dm=dmPerRoll(s,id);
   gain(s,money,dm);s.rolls++;s.faces[face-1]++;if(money>s.best)s.best=money;
   return {id,face,money,dm};
  }
@@ -124,12 +129,15 @@ const DiceSim=(()=>{
   gain(s,money,dm);return {sec,money,dm};
  }
  return {TYPES,SKILLS,SK,CAP_START,CAP_STEP,INCOME_MAX,AREA_MAX,DM_UNLOCK,fresh,normalize,lv,owned,totalDice,cap,price,maxBuy,buy,unlockDM,mupCost,buyMup,areaCost,buyArea,
-  skillCost,skillOpen,buySkill,incomeMult,payout,dmPerRoll,landTime,rerollChance,highChance,areaRadius,rollFace,gain,roll,avgFaceIncome,tableValue,starsFor,starGain,prestige,offline};
+  skillCost,skillOpen,buySkill,incomeMult,payout,dmPerRoll,landTime,rerollChance,highChance,areaRadius,rollFace,gain,roll,settle,avgFaceIncome,tableValue,starsFor,starGain,prestige,offline};
 })();
 if(typeof module!=='undefined')module.exports=DiceSim;
 
 if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
  const KEY='iw.dice.v3',S=DiceSim,F=IW.fmt,MAX_POPS=36;
+ // ダイスの材質ごとの音：金属は高い余韻、ダイヤはガラスっぽい余韻
+ const SOUND={just:{},bronze:{low:1,ring:1900},silver:{ring:3100},gold:{low:1,ring:2500},emerald:{ring:3600},ruby:{ring:3300},diamond:{ring:4600}};
+ const Snd={wake:()=>IW.sound.wake(),clack:(v,d)=>IW.sound.clack(v,SOUND[d.id]||{})};
  let s=S.normalize(IW.store.load(KEY));
  const PIPS={1:[5],2:[3,7],3:[3,5,7],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]};
  const pips=n=>[1,2,3,4,5,6,7,8,9].map(p=>`<i${PIPS[n].includes(p)?' class="on"':''}></i>`).join('');
@@ -145,12 +153,13 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   const off=S.offline(s);
   root.innerHTML=`<div class="dx">
    <div class="dx-table" data-k="table">
-    <div class="dx-hud"><button class="dx-back" data-act="back">‹ WORLD</button><span class="dx-name">INCRE DICE</span><button class="dx-idle" data-act="idle" data-k="idleBtn" hidden></button></div>
+    <div class="dx-hud"><button class="dx-back" data-act="back">‹ WORLD</button><span class="dx-name">INCRE DICE</span><button class="dx-idle" data-act="idle" data-k="idleBtn" hidden></button><button class="dx-snd" data-act="snd" data-k="snd" title="音のON/OFF"></button></div>
     <div class="dx-money"><span data-k="money">$0</span><b data-k="dm" hidden></b><small data-k="rate"></small><em data-k="stars"></em></div>
     <div class="dx-layer" data-k="layer"></div>
     <div class="dx-fx" data-k="fx"></div>
     <div class="dx-ring" data-k="ring" hidden></div>
     <div class="dx-hand" data-k="hand" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h2v6h1V5h2v3h1V7h2v6l-2 2H6l-3-4V8h2v2h1z" fill="#fff" stroke="#000" stroke-width="1"/></svg></div>
+    <div class="dx-combo" data-k="combo" hidden></div>
     <div class="dx-hint" data-k="hint">ダイスにカーソルを重ねて振ろう（スマホはなぞる）</div>
     <div class="dx-tree" data-k="tree" hidden></div>
    </div>
@@ -182,11 +191,11 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
  }
  function unmount(){
   if(!mounted)return;mounted=false;save();
-  cancelAnimationFrame(raf);clearInterval(saveTimer);clearInterval(rateTimer);
+  cancelAnimationFrame(raf);clearInterval(saveTimer);clearInterval(rateTimer);rolling.clear();
   removeEventListener('resize',measure);removeEventListener('keydown',onKey);
   root.innerHTML='';els={};dice=[];
  }
- function measure(){if(!els.table)return;const r=els.table.getBoundingClientRect();W=r.width||1;H=r.height||1;}
+ function measure(){if(!els.table)return;const r=els.table.getBoundingClientRect();W=r.width||1;H=r.height||1;dice.forEach(d=>{d.px=d.x/100*W;d.py=d.y/100*H;place(d);});}
  // 放置モードの稼ぎを5秒ごとに測って、留守中の計算に使う
  function measureRate(){
   const k=0.3,on=s.idle&&S.lv(s,'idle');
@@ -205,43 +214,151 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   });
  }
  function addDie(id,drop){
-  const d={id,x:rnd(2,98),y:rnd(11,97),r:rnd(-25,25),face:1+Math.floor(Math.random()*6),busy:false,auto:false};
+  const d={id,x:rnd(2,98),y:rnd(11,97),r:rnd(-25,25),face:1+Math.floor(Math.random()*6),busy:false,auto:false,vx:0,vy:0,z:0,vz:0,w:0};d.px=d.x/100*W;d.py=d.y/100*H;
   const el=document.createElement('span');el.className='dx-die t-'+id+(drop?' drop':'');
   el.innerHTML=pips(d.face);d.el=el;place(d);els.layer.appendChild(el);dice.push(d);
   if(drop)setTimeout(()=>el.classList.remove('drop'),450);
  }
- function place(d){d.el.style.left=d.x+'%';d.el.style.top=d.y+'%';d.el.style.setProperty('--r',d.r.toFixed(0)+'deg');}
+ function place(d,sc=1){d.el.style.transform=`translate3d(${d.px.toFixed(1)}px,${(d.py-d.z*0.35).toFixed(1)}px,0) rotate(${d.r.toFixed(1)}deg)${sc!==1?` scale(${sc.toFixed(3)})`:''}`;}
+ let lastPtr=null;
  function onPointer(e){
   if(e.target.closest&&e.target.closest('.dx-tree,.dx-hud'))return;
-  const r=els.table.getBoundingClientRect();pointer={x:e.clientX-r.left,y:e.clientY-r.top};
-  hitAround(pointer.x,pointer.y,false);
+  Snd.wake();
+  const r=els.table.getBoundingClientRect(),now=performance.now();
+  pointer={x:e.clientX-r.left,y:e.clientY-r.top};
+  let vx=0,vy=0;
+  if(lastPtr&&now-lastPtr.t<120){const k=Math.max(8,now-lastPtr.t);vx=(pointer.x-lastPtr.x)/k;vy=(pointer.y-lastPtr.y)/k;}   // px/ms
+  lastPtr={x:pointer.x,y:pointer.y,t:now};
+  hitAround(pointer.x,pointer.y,false,vx,vy,e.pointerType==='mouse'?3:16);
  }
- // (x,y) のまわりのダイスを振る。エリア未解放ならカーソルの真下だけ
- function hitAround(x,y,auto){
-  const rad=S.areaRadius(s),reach=rad+dieHalf();
+ // (x,y) のまわりのダイスを振る。エリア未解放ならカーソルの真下だけ。vx,vy はカーソルの速さ（弾く向き）
+ // extra：指の太さぶんの当たり判定（マウスは小さめ）
+ function hitAround(x,y,auto,vx=0,vy=0,extra=0){
+  const rad=S.areaRadius(s),reach=rad+dieHalf()+extra,now=performance.now();
   for(const d of dice){
-   if(d.busy)continue;
-   const dx=d.x/100*W-x,dy=d.y/100*H-y;
-   if(dx*dx+dy*dy<=reach*reach)startRoll(d,auto);
+   const dx=d.px-x,dy=d.py-y;
+   if(dx*dx+dy*dy>reach*reach)continue;
+   if(!d.busy)startRoll(d,auto,vx,vy,dx,dy);
+   else if(!auto&&moving.has(d)&&d.z<8&&now-(d.kickT||0)>110)kick(d,vx,vy,dx,dy,now);   // 転がっているダイスもなぞるとまた弾ける
   }
   if(rad&&!auto&&pointer){els.ring.hidden=false;els.ring.style.left=x+'px';els.ring.style.top=y+'px';els.ring.style.width=els.ring.style.height=rad*2+'px';}
  }
  const dieHalf=()=>(W<820?11:Math.min(15,Math.max(11,W*0.011)));
- function startRoll(d,auto){
+ // ---- 物理演算（動いているダイスだけ計算） ----
+ // 弾かれて滑り、空中で回転しながら跳ねる。壁で跳ね返り、ダイス同士はぶつかって弾き合う。
+ // 止まっているダイスに当たると押しのける（押されただけのダイスは振ったことにならない＝noRoll）
+ const moving=new Set(),rolling=moving;
+ const scaleK=()=>700/S.landTime(s);           // 「ロール速度」スキルで全体の時間が縮む
+ function startRoll(d,auto,vx=0,vy=0,ox=0,oy=0){
   if(d.busy||!mounted)return;
-  d.busy=true;d.auto=auto;
-  d.x=Math.min(98,Math.max(2,d.x+rnd(-2.5,2.5)));d.y=Math.min(97,Math.max(11,d.y+rnd(-2.5,2.5)));d.r=rnd(-35,35);
-  d.el.style.setProperty('--t',S.landTime(s)+'ms');
-  d.el.innerHTML=pips(1+Math.floor(Math.random()*6));
-  d.el.classList.remove('rolling');void d.el.offsetWidth;d.el.classList.add('rolling');place(d);
-  setTimeout(()=>land(d),S.landTime(s));
+  d.busy=true;d.auto=auto;d.noRoll=false;
+  const sp=Math.hypot(vx,vy),ol=Math.hypot(ox,oy)||1;   // sp：カーソルの速さ px/ms
+  let ax=(sp?vx/sp*Math.min(1,sp)*1.4:0)+ox/ol*0.3+rnd(-0.45,0.45),ay=(sp?vy/sp*Math.min(1,sp)*1.4:0)+oy/ol*0.3+rnd(-0.45,0.45);
+  const al=Math.hypot(ax,ay)||1,k=scaleK(),mob=W<820?0.72:1;
+  const v=(rnd(230,400)+Math.min(650,sp*520))*mob*k;
+  d.vx=ax/al*v;d.vy=ay/al*v;d.vz=rnd(240,310)*mob*k;d.z=0.01;d.w=(Math.random()<0.5?-1:1)*rnd(520,980)*k;
+  d.result=S.rollFace(s);d.flip=0;d.t0=performance.now();
+  d.el.classList.add('air');moving.add(d);
+ }
+ function kick(d,vx,vy,ox,oy,now){
+  d.kickT=now;const k=scaleK(),sp=Math.hypot(vx,vy),ol=Math.hypot(ox,oy)||1;
+  let ax=(sp?vx/sp:0)*1.2+ox/ol*0.35,ay=(sp?vy/sp:0)*1.2+oy/ol*0.35;const al=Math.hypot(ax,ay)||1,v=(rnd(140,240)+Math.min(400,sp*350))*k;
+  d.vx+=ax/al*v;d.vy+=ay/al*v;if(d.z<1){d.vz=rnd(120,190)*k;d.z=0.01;}d.w+=(Math.random()<0.5?-1:1)*rnd(300,600)*k;d.t0=Math.max(d.t0,now-2500);
+  Snd.clack(0.45,d);
+ }
+ function pushRest(o,nx,ny,v){            // 止まっているダイスを押す
+  if(o.busy&&!o.noRoll)return;
+  o.vx+=nx*v;o.vy+=ny*v;o.noRoll=true;o.busy=false;o.t0=o.t0&&moving.has(o)?o.t0:performance.now();
+  if(!o.w)o.w=(Math.random()<0.5?-1:1)*v*1.5;moving.add(o);
+ }
+ let grid=new Map();
+ function physStep(dt,now){
+  if(!moving.size)return;
+  const k=scaleK(),G=1500*k*k,FR=1100*k,half=dieHalf(),minD=half*1.8,top=H*0.11;
+  for(const d of moving){
+   if(!d.el.isConnected){moving.delete(d);continue;}
+   // 高さ：重力で落ちてきて、テーブルに当たると跳ねる
+   if(d.z>0||d.vz>0){
+    d.vz-=G*dt;d.z+=d.vz*dt;
+    if(d.z<=0){d.z=0;const imp=-d.vz;
+     if(imp>70*k){Snd.clack(Math.min(1,imp/(300*k)),d);d.vz=imp*0.42;d.vx*=0.86;d.vy*=0.86;d.w*=0.8;}
+     else d.vz=0;}
+   }
+   // 床の摩擦（空中ではほとんど減速しない）
+   let sp=Math.hypot(d.vx,d.vy);
+   const dec=(d.z>0?60*k:FR)*dt;
+   if(sp<=dec){d.vx=d.vy=0;sp=0;}else{const f=(sp-dec)/sp;d.vx*=f;d.vy*=f;sp-=dec;}
+   // 端はゆるい坂（お皿のふち）になっていて、ダイスが壁に溜まりすぎないよう内側へ戻る
+   {const m=Math.min(W,H)*0.09,K=55*k*k;
+    if(d.px<m)d.vx+=(m-d.px)*K*dt;else if(d.px>W-m)d.vx-=(d.px-(W-m))*K*dt;
+    if(d.py<top+m)d.vy+=(top+m-d.py)*K*dt;else if(d.py>H-m)d.vy-=(d.py-(H-m))*K*dt;}
+   d.px+=d.vx*dt;d.py+=d.vy*dt;
+   // 壁で跳ね返る
+   if(d.px<half){d.px=half;if(d.vx<0){d.vx=-d.vx*0.75;if(d.vx>80)Snd.clack(0.35,d);}}
+   else if(d.px>W-half){d.px=W-half;if(d.vx>0){d.vx=-d.vx*0.75;if(-d.vx>80)Snd.clack(0.35,d);}}
+   if(d.py<top){d.py=top;if(d.vy<0){d.vy=-d.vy*0.75;if(d.vy>80)Snd.clack(0.35,d);}}
+   else if(d.py>H-half){d.py=H-half;if(d.vy>0){d.vy=-d.vy*0.75;if(-d.vy>80)Snd.clack(0.35,d);}}
+   // 回転：空中では勢いよく、床では速さに合わせて弱まる
+   d.r+=d.w*dt;if(d.z===0){d.w*=Math.max(0,1-5*dt);const lim=sp*2.2;if(Math.abs(d.w)>lim)d.w=Math.sign(d.w)*lim;}
+   // 跳ねている間は出目がパラパラ変わる
+   if(!d.noRoll){if((d.z>0||sp>70*k)&&now-d.flip>55){d.flip=now;d.el.innerHTML=pips(1+Math.floor(Math.random()*6));}
+    else if(d.z===0&&sp<=70*k&&d.shown!==d.result){d.shown=d.result;d.el.innerHTML=pips(d.result);}}
+   d.x=d.px/W*100;d.y=d.py/H*100;
+   place(d,1+d.z/160);
+   // 止まったら精算
+   if((d.z===0&&d.vz===0&&sp<18*k)||now-d.t0>4000){
+    moving.delete(d);d.vx=d.vy=d.vz=d.w=0;d.z=0;d.shown=0;
+    if(d.noRoll){d.noRoll=false;d.busy=false;d.el.classList.remove('air');place(d);}
+    else land(d);
+   }
+  }
+  // ダイス同士の衝突（低いところにいるダイスだけ。近くのマスだけ調べる）
+  const cell=minD;grid.clear();
+  for(const d of dice){const key=Math.floor(d.px/cell)+','+Math.floor(d.py/cell);let a=grid.get(key);if(!a)grid.set(key,a=[]);a.push(d);}
+  for(const d of moving){
+   if(d.z>10)continue;
+   const cx=Math.floor(d.px/cell),cy=Math.floor(d.py/cell);
+   for(let gx=cx-1;gx<=cx+1;gx++)for(let gy=cy-1;gy<=cy+1;gy++){
+    const a=grid.get(gx+','+gy);if(!a)continue;
+    for(const o of a){
+     if(o===d||o.z>10)continue;
+     let dx=o.px-d.px,dy=o.py-d.py,dist=Math.hypot(dx,dy);
+     if(dist>=minD)continue;
+     if(dist<0.01){dx=rnd(-1,1);dy=rnd(-1,1);dist=Math.hypot(dx,dy);}
+     const nx=dx/dist,ny=dy/dist,ov=minD-dist;
+     if(moving.has(o)){
+      if(o.id<d.id||(o.id===d.id&&dice.indexOf(o)<dice.indexOf(d)))continue;   // 1組につき1回
+      const rv=(o.vx-d.vx)*nx+(o.vy-d.vy)*ny;
+      if(rv<0){const j=-(1.7)*rv/2;d.vx-=j*nx;d.vy-=j*ny;o.vx+=j*nx;o.vy+=j*ny;if(-rv>90*k)Snd.clack(Math.min(0.8,-rv/(500*k)),d);}
+      d.px-=nx*ov/2;d.py-=ny*ov/2;o.px+=nx*ov/2;o.py+=ny*ov/2;
+     }else{
+      const vn=d.vx*nx+d.vy*ny;
+      if(vn>40*k){pushRest(o,nx,ny,vn*0.55);d.vx-=nx*vn*0.4;d.vy-=ny*vn*0.4;if(vn>110*k)Snd.clack(Math.min(0.7,vn/(600*k)),o);}
+      o.px+=nx*ov*0.6;o.py+=ny*ov*0.6;d.px-=nx*ov*0.4;d.py-=ny*ov*0.4;
+      o.x=o.px/W*100;o.y=o.py/H*100;if(!moving.has(o))place(o);
+     }
+    }
+   }
+  }
  }
  function land(d){
   if(!mounted||!d.el.isConnected)return;
-  const r=S.roll(s,d.id);d.face=r.face;d.busy=false;d.el.innerHTML=pips(r.face);
-  if(d.auto){autoMoney+=r.money;autoDm+=r.dm;}
+  d.el.classList.remove('air');place(d);
+  const r=S.settle(s,d.id,d.result);d.face=r.face;d.busy=false;d.el.innerHTML=pips(r.face);
+  if(d.auto){autoMoney+=r.money;autoDm+=r.dm;IW.sound.coin(1,0.35);}
+  else combo(r.money);
   pop(d,r);
   if(Math.random()<S.rerollChance(s))setTimeout(()=>startRoll(d,d.auto),60);
+ }
+ // 手で振ったダイスが続けて着地するとコンボ。音程が上がって、HIT数と合計を表示
+ let comboN=0,comboM=0,comboT=0,comboHide=0;
+ function combo(money){
+  const now=performance.now();
+  if(now-comboT>700){comboN=0;comboM=0;}
+  comboN++;comboM+=money;comboT=now;
+  IW.sound.coin(comboN);
+  if(comboN>=5&&els.combo){els.combo.hidden=false;els.combo.innerHTML=`<b>${comboN}</b> HIT <span>+$${F(comboM)}</span>`;els.combo.classList.remove('bump');void els.combo.offsetWidth;els.combo.classList.add('bump');
+   clearTimeout(comboHide);comboHide=setTimeout(()=>{if(els.combo)els.combo.hidden=true;},1100);}
  }
  function pop(d,r){
   if(pops>=MAX_POPS)return;pops++;
@@ -249,19 +366,20 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   p.style.left=d.x+'%';p.style.top=d.y+'%';els.fx.appendChild(p);setTimeout(()=>{p.remove();pops--;},800);
  }
  function onClick(e){
-  const t=e.target.closest('[data-tab],[data-q],[data-act=idle]');if(!t)return;
+  const t=e.target.closest('[data-tab],[data-q],[data-act=idle],[data-act=snd]');if(!t)return;
   if(t.dataset.act==='idle')return toggleIdle();
+  if(t.dataset.act==='snd'){if(IW.sound.state()==='sleep')IW.sound.wake();else IW.sound.toggle();setTimeout(()=>render(true),50);return;}
   if(t.dataset.tab){if(t.dataset.tab==='skill'&&!s.dmOn)return toast('ショップで「ダークマター」を解放するとスキルツリーが使える',2500);tab=t.dataset.tab;lastSide='';lastTree='';render(true);}
   else{buyQty=t.dataset.q==='max'?'max':+t.dataset.q;lastSide='';render(true);}
  }
  function toast(msg,ms){const t=els.toast;if(!t)return;t.textContent=msg;t.hidden=false;clearTimeout(t._h);t._h=setTimeout(()=>t.hidden=true,ms);}
  function onSide(e){
   const b=e.target.closest('button[data-buy],button[data-dmunlock],button[data-mup],button[data-area],button[data-skill],button[data-prestige]');if(!b||b.disabled)return;
-  if(b.dataset.buy){if(S.buy(s,b.dataset.buy,buyQty))syncDice();}
-  else if(b.dataset.dmunlock){if(S.unlockDM(s))toast('ダークマター解放！ ダイスを振るとDMが貯まる。「スキル」タブでスキルツリーへ',4000);}
-  else if(b.dataset.mup)S.buyMup(s,b.dataset.mup);
-  else if(b.dataset.area)S.buyArea(s);
-  else if(b.dataset.skill){const id=b.dataset.skill;if(S.buySkill(s,id)){const n=S.SK[id];if(id.startsWith('unlock_'))toast(`${n.name}！ ショップで買えるようになった`,3000);else if(id==='idle')toast('放置モード解放！ 左上のボタンかIキーで切り替え',3500);else if(id==='area')toast('エリア解放！ カーソルのまわりもまとめて振れる',3000);}}
+  if(b.dataset.buy){if(S.buy(s,b.dataset.buy,buyQty)){syncDice();IW.sound.buy();}}
+  else if(b.dataset.dmunlock){if(S.unlockDM(s)){IW.sound.fanfare();}if(s.dmOn)toast('ダークマター解放！ ダイスを振るとDMが貯まる。「スキル」タブでスキルツリーへ',4000);}
+  else if(b.dataset.mup){if(S.buyMup(s,b.dataset.mup))IW.sound.buy();}
+  else if(b.dataset.area){if(S.buyArea(s))IW.sound.buy();}
+  else if(b.dataset.skill){const id=b.dataset.skill;if(S.buySkill(s,id)){const n=S.SK[id];(id.startsWith('unlock_')||id==='area'||id==='idle'?IW.sound.fanfare:IW.sound.buy)();if(id.startsWith('unlock_'))toast(`${n.name}！ ショップで買えるようになった`,3000);else if(id==='idle')toast('放置モード解放！ 左上のボタンかIキーで切り替え',3500);else if(id==='area')toast('エリア解放！ カーソルのまわりもまとめて振れる',3000);}}
   else if(b.dataset.prestige){
    const g=S.starGain(s);
    if(g&&confirm(`転生しますか？\nお金・DM・ダイス・強化・スキルはリセットされ、スターが ${g} 個増えます（収入とDM +${g*10}%）。`)){S.prestige(s);syncDice();tab='shop';save();toast(`転生！ スター ${s.stars} 個`,4000);}
@@ -274,15 +392,15 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
    const c=idleCur,sp=Math.max(260,W*0.45);
    if(!c.target||Math.hypot(c.tx-c.x,c.ty-c.y)<6||c.target.busy){
     const free=dice.filter(d=>!d.busy);const d=free.length?free[Math.floor(Math.random()*free.length)]:null;
-    c.target=d;if(d){c.tx=d.x/100*W;c.ty=d.y/100*H;}
+    c.target=d;if(d){c.tx=d.px;c.ty=d.py;}
    }
    const dx=c.tx-c.x,dy=c.ty-c.y,dist=Math.hypot(dx,dy)||1,step=Math.min(dist,sp*dt);
    c.x+=dx/dist*step;c.y+=dy/dist*step;
-   hitAround(c.x,c.y,true);
+   hitAround(c.x,c.y,true,dx/dist*sp/1000,dy/dist*sp/1000);
    els.hand.hidden=false;els.hand.style.left=c.x+'px';els.hand.style.top=c.y+'px';
    els.hand.style.setProperty('--rad',S.areaRadius(s)*2+'px');
   }else els.hand.hidden=true;
-  render();raf=requestAnimationFrame(frame);
+  physStep(Math.min(0.033,dt),t);render();raf=requestAnimationFrame(frame);
  }
  let sideClock=0;
  function render(force){
@@ -294,6 +412,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   els.hint.hidden=s.rolls>8;
   const idleOk=!!S.lv(s,'idle');els.idleBtn.hidden=!idleOk;if(idleOk){els.idleBtn.textContent='放置 '+(s.idle?'ON':'OFF');els.idleBtn.classList.toggle('on',s.idle);}
   els.skillTab.classList.toggle('dim',!s.dmOn);
+  const st=IW.sound.state();els.snd.textContent=st==='on'?'🔊':st==='off'?'🔇':'🔈 音ON';els.snd.classList.toggle('sleep',st==='sleep');
   if(!force&&performance.now()-sideClock<200)return;sideClock=performance.now();
   root.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
   root.querySelectorAll('[data-q]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.q)===String(buyQty)));
