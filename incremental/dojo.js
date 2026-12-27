@@ -113,7 +113,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   root.innerHTML=`<div class="dj">
    <div class="dj-top">
     <button class="iw-back" data-act="back">‹ WORLD</button>
-    <div class="dj-title"><small>INCREMENTAL WORLD 01</small><b>STICK DOJO</b></div>
+    <div class="dj-title"><small>INCREMENTAL WORLD 02</small><b>STICK DOJO</b></div>
     <div class="dj-dan" title="免許皆伝で上がる段位。1段ごとに全生産+10%">段位 <b data-k="dan"></b></div>
    </div>
    <div class="dj-stats"><div class="dj-ki"><span data-k="ki">0</span><small>気</small></div><div class="dj-kps">毎秒 <b data-k="kps">0</b> 気 <span class="dj-frenzy" data-k="frenzy" hidden>気合 ×7</span></div></div>
@@ -236,7 +236,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
  }
  if(typeof window!=='undefined'){addEventListener('pagehide',()=>mounted&&save());document.addEventListener('visibilitychange',()=>{if(document.hidden&&mounted)save();});}
  IW.register({
-  id:'dojo',no:'01',title:'STICK DOJO',kicker:'CLICKER',color:'#ff8a3d',art:ART,status:'play',
+  id:'dojo',no:'02',title:'STICK DOJO',kicker:'CLICKER',color:'#ff8a3d',art:ART,status:'play',
   desc:'サンドバッグを打って「気」を貯め、弟子や施設を増やして自動で修行。免許皆伝で段位を上げて、さらに速く。',
   summary(){const d=S.normalize(IW.store.load(KEY));return d.allTime?`気 ${F(d.ki)} ／ 毎秒 ${F(S.kps(d))} ／ ${d.dan}段`:'まだ遊んでいません';},
   mount,unmount
