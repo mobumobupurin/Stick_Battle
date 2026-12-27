@@ -149,7 +149,7 @@ test('INCREMENTAL WORLD blocks double-tap zoom and the copy menu on phones',()=>
 
 test('INCRE DICE has sound, physics and combo feedback',()=>{
  const core=read('incremental/core.js'),dice=read('incremental/dice.js');
- for(const f of ['clack','coin','buy','fanfare','toggle'])assert.match(core,new RegExp('function '+f+'\\('),f);
+ assert.match(core,/return \{wake,clack,coin,buy,fanfare,deny,toggle,state\}/);
  assert.match(core,/createDynamicsCompressor/);
  assert.match(dice,/function physStep\(/);assert.match(dice,/function kick\(/);assert.match(dice,/function combo\(/);
  const D=loadDice();const s=D.fresh();assert.equal(D.settle(s,'just',4).money,4);assert.equal(D.settle(s,'just',9),null);
