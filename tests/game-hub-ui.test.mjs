@@ -7,7 +7,7 @@ test('GAME HUB has one entry with consistent branding and no random match inside
   const html=read('src/index.template.html');
   const hub=html.slice(html.indexOf('<div id="sc-hub-room"'),html.indexOf('<div id="sc-result"'));
   const entry=html.slice(html.indexOf('<div id="sc-online"'),html.indexOf('<div id="sc-chars"'));
-  assert.match(html,/id="go-hub"[^>]*>[\s\S]*?<b>ゲームHUB<\/b>/);
+  assert.match(html,/id="go-hub"[^>]*>[\s\S]*?<b>アソビ大全<\/b>/);
   assert.match(hub,/ゲーム<span>HUB<\/span>/);
   assert.match(hub,/id="hub-versus"/);
   assert.match(hub,/id="hub-game-title"/);
