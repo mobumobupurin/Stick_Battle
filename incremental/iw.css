@@ -106,3 +106,34 @@ button.dj-item:disabled .dj-cost{color:#ff7a7a}
  .dj-list{max-height:none}
  .iw-cards{grid-template-columns:1fr}
 }
+
+/* ---------- INCRE DICE ---------- */
+.dc{--c:#4ad7a0}
+.dc .dj-ki{text-shadow:0 0 30px #4ad7a055}
+.dc-money small{font-size:.55em;margin:0 .1em 0 0;color:var(--c)}
+.dc-stage{background:radial-gradient(ellipse at 50% 45%,#11503a,#0a2a20 55%,#0c0f16 100%);min-height:clamp(240px,40vw,360px);display:grid;place-items:center}
+.dc-table{display:flex;flex-direction:column;align-items:center;gap:18px;padding:28px 16px 40px}
+.dc-dice{display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(10px,2vw,18px);max-width:420px}
+.dc-die{--s:clamp(54px,9vw,78px);display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);width:var(--s);height:var(--s);padding:calc(var(--s)*.14);border-radius:calc(var(--s)*.2);background:linear-gradient(160deg,#fff,#e7e2d6);box-shadow:0 6px 0 #b9b2a3,0 10px 22px #0008;transform:rotate(var(--r,0deg))}
+.dc-die i{display:block;margin:auto;width:70%;aspect-ratio:1;border-radius:50%}
+.dc-die i.on{background:#1a1d26;box-shadow:inset 0 2px 2px #0008}
+.dc-die[data-face="1"] i.on{background:#d8342f;width:95%}
+.dc-die.roll{animation:dcRoll .32s cubic-bezier(.2,.8,.3,1.2) backwards}
+.dc-die.roll-auto{animation:dcRollAuto .18s ease-out backwards}
+@keyframes dcRoll{0%{transform:translateY(-30px) rotate(calc(var(--r,0deg) + 200deg)) scale(.7);opacity:.4}70%{transform:translateY(4px) rotate(var(--r,0deg)) scale(1.05)}}
+@keyframes dcRollAuto{0%{transform:translateY(-8px) rotate(var(--r,0deg)) scale(.92)}}
+.dc-combo{min-height:1.6em;font-family:"Arial Black",Impact,sans-serif;font-size:clamp(18px,3vw,26px);color:#ffe08a;text-shadow:0 2px 0 #6a4a00,0 0 18px #ffcf4a;opacity:0}
+.dc-combo b{color:#fff}
+.dc-combo.show{animation:dcCombo 1.3s ease-out}
+@keyframes dcCombo{0%{opacity:0;transform:scale(.6)}15%{opacity:1;transform:scale(1.15)}30%{transform:scale(1)}75%{opacity:1}100%{opacity:0}}
+.dj-pop.big{font-size:34px;color:#fff;text-shadow:0 2px 0 #6a4a00,0 0 20px #ffcf4a}
+.dc .dj-pop{text-shadow:0 2px 0 #0a3a2a,0 0 14px #4ad7a0}
+.dc-ic{background:#e9e4d8}
+.dc-ic .dc-die{--s:34px;box-shadow:none;background:transparent;padding:5px}
+.dc-add .dj-ic{background:var(--c);color:#06251a;font-weight:900;font-size:26px}
+.dc .dj-tabs button[aria-pressed=true],.dc .dj-qty button[aria-pressed=true]{color:#06251a}
+.dc-table-help{margin-top:6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0b0e15;font-size:13px}
+.dc-table-help ul{list-style:none;margin:8px 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
+.dc-table-help li{display:flex;justify-content:space-between;color:#c3c9d6}
+.dc-table-help li span{color:var(--accent);font-weight:800}
+.dc-table-help small{color:var(--mute);line-height:1.5}
