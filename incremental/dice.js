@@ -261,14 +261,14 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   const sp=Math.hypot(vx,vy),ol=Math.hypot(ox,oy)||1;   // sp：カーソルの速さ px/ms
   let ax=(sp?vx/sp*Math.min(1,sp)*1.4:0)+ox/ol*0.3+rnd(-0.45,0.45),ay=(sp?vy/sp*Math.min(1,sp)*1.4:0)+oy/ol*0.3+rnd(-0.45,0.45);
   const al=Math.hypot(ax,ay)||1,k=scaleK(),mob=W<820?0.72:1;
-  const v=(rnd(110,190)+Math.min(260,sp*220))*mob*k;
+  const v=(rnd(28,55)+Math.min(35,sp*30))*mob*k;   // その場の周りで転がる程度（ダイス1〜2個分）
   d.vx=ax/al*v;d.vy=ay/al*v;d.vz=rnd(200,250)*mob*k;d.z=0.01;d.w=(Math.random()<0.5?-1:1)*rnd(520,980)*k;
   d.result=S.rollFace(s);d.flip=0;d.t0=performance.now();
   d.el.classList.add('air');moving.add(d);
  }
  function kick(d,vx,vy,ox,oy,now){
   d.kickT=now;const k=scaleK(),sp=Math.hypot(vx,vy),ol=Math.hypot(ox,oy)||1;
-  let ax=(sp?vx/sp:0)*1.2+ox/ol*0.35,ay=(sp?vy/sp:0)*1.2+oy/ol*0.35;const al=Math.hypot(ax,ay)||1,v=(rnd(60,110)+Math.min(160,sp*140))*k;
+  let ax=(sp?vx/sp:0)*1.2+ox/ol*0.35,ay=(sp?vy/sp:0)*1.2+oy/ol*0.35;const al=Math.hypot(ax,ay)||1,v=(rnd(25,45)+Math.min(30,sp*25))*k;
   d.vx+=ax/al*v;d.vy+=ay/al*v;if(d.z<1){d.vz=rnd(90,140)*k;d.z=0.01;}d.w+=(Math.random()<0.5?-1:1)*rnd(300,600)*k;d.t0=Math.max(d.t0,now-2500);
   Snd.clack(0.45,d);
  }
@@ -339,7 +339,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
       d.px-=nx*ov/2;d.py-=ny*ov/2;o.px+=nx*ov/2;o.py+=ny*ov/2;
      }else{
       const vn=d.vx*nx+d.vy*ny;
-      if(vn>40*k){pushRest(o,nx,ny,vn*0.35);d.vx-=nx*vn*0.5;d.vy-=ny*vn*0.5;if(vn>110*k)Snd.clack(Math.min(0.7,vn/(600*k)),o);}
+      if(vn>25*k){pushRest(o,nx,ny,vn*0.3);d.vx-=nx*vn*0.5;d.vy-=ny*vn*0.5;if(vn>110*k)Snd.clack(Math.min(0.7,vn/(600*k)),o);}
       o.px+=nx*ov*0.6;o.py+=ny*ov*0.6;d.px-=nx*ov*0.4;d.py-=ny*ov*0.4;
       o.x=o.px/W*100;o.y=o.py/H*100;if(!moving.has(o))place(o);
      }
