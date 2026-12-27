@@ -75,43 +75,67 @@ test('INCRE DICE is game 01 and loads before the hub',()=>{
  assert.match(read('incremental/dojo.js'),/id:'dojo',no:'02'/);
 });
 
-test('INCRE DICE: tapping a die pays its face value',()=>{
+test('INCRE DICE: rolling pays face × income, prices follow the draft',()=>{
  const D=loadDice();const s=D.fresh();
- assert.equal(D.totalDice(s),1);
- const r=D.roll(s,'white',seq(0.99));     // 1+floor(0.99*6)=6
- assert.equal(r.face,6);assert.equal(r.money,6);assert.equal(s.money,6);assert.equal(s.rolls,1);
- D.roll(s,'white',seq(0));assert.equal(s.money,7);
- assert.equal(D.roll(s,'nope'),null);
+ assert.equal(D.totalDice(s),1);assert.equal(D.TYPES.length,7);
+ const r=D.roll(s,'just',seq(0.99));assert.equal(r.face,6);assert.equal(r.money,6);assert.equal(r.dm,0,'no DM before unlocking it');
+ assert.equal(s.faces[5],1);assert.equal(D.roll(s,'nope'),null);
+ const [J,B,Sv,G,E,R]=D.TYPES;
+ // 原案の「確認済み購入価格」と一致
+ assert.equal(D.price(J,10),26);assert.equal(D.price(J,17),51);assert.equal(D.price(J,31),192);
+ assert.equal(D.price(B,15),627);assert.equal(D.price(B,16),689);assert.equal(D.price(Sv,10),1063);assert.equal(D.price(Sv,15),1713);
+ assert.equal(D.price(G,6),5315);assert.equal(D.price(E,8),107179);assert.equal(D.price(R,4),732050);
+ s.unlocked.push('bronze','silver','gold','emerald','ruby','diamond');
+ const up=(id,l)=>{s.mup[id]=l;return D.mupCost(s,id);};
+ assert.equal(up('bronze',9),41232);assert.equal(up('silver',8),150324);assert.equal(up('gold',3),2048000);
+ assert.equal(up('emerald',2),5120000);assert.equal(up('ruby',2),20480000);assert.equal(up('diamond',1),160000000);
 });
 
-test('INCRE DICE: buying dice, 50 cap and unlocking new types',()=>{
- const D=loadDice();const s=D.fresh();const W=D.TYPES[0];
- assert.equal(D.buyCost(W,1),Math.ceil(5*1.13));
- s.money=5.65;assert.equal(D.buy(s,'white'),0);s.money=6;assert.equal(D.buy(s,'white'),1);assert.equal(D.owned(s,'white'),2);
- s.money=1e12;assert.equal(D.buy(s,'white','max'),48);assert.equal(D.owned(s,'white'),50);assert.equal(D.buy(s,'white'),0);
- assert.equal(D.buy(s,'ruby'),0,'locked');
- assert.equal(D.unlock(s,'obsidian'),false,'must unlock in order');
- const m=s.money;assert.equal(D.unlock(s,'ruby'),true);assert.equal(s.money,m-1000);assert.equal(D.owned(s,'ruby'),1);
- assert.equal(D.roll(s,'ruby',seq(0)).money,8);
- assert.equal(D.nextLocked(s).id,'obsidian');
+test('INCRE DICE: dark matter, skill tree, unlocking dice and capacity',()=>{
+ const D=loadDice();const s=D.fresh();
+ assert.equal(D.buySkill(s,'overall'),false,'needs DM first');
+ s.money=999;assert.equal(D.unlockDM(s),false);s.money=1000;assert.equal(D.unlockDM(s),true);assert.equal(s.money,0);
+ assert.equal(D.roll(s,'just',seq(0)).dm,1);
+ s.dm=29;assert.equal(D.buySkill(s,'overall'),false);s.dm=30;assert.equal(D.buySkill(s,'overall'),true);assert.equal(s.dm,0);
+ assert.equal(D.roll(s,'just',seq(0)).money,1.25);
+ assert.equal(D.buySkill(s,'idle'),false,'idle needs area');
+ s.dm=1e9;assert.equal(D.buySkill(s,'area'),true);assert.equal(D.buySkill(s,'idle'),true);
+ assert.equal(D.skillCost(s,'area'),Infinity);
+ assert.equal(D.buy(s,'bronze'),0,'locked');assert.equal(D.buySkill(s,'unlock_silver'),false,'in order');
+ assert.equal(D.buySkill(s,'unlock_bronze'),true);s.money=150;assert.equal(D.buy(s,'bronze'),1);
+ assert.equal(D.cap(s,'just'),50);s.money=1e30;assert.equal(D.buy(s,'just','max'),49);assert.equal(D.buy(s,'just'),0);
+ for(let i=0;i<5;i++)assert.equal(D.buySkill(s,'cap_just'),true);
+ assert.equal(D.cap(s,'just'),100);assert.equal(D.buy(s,'just','max'),50);
+ for(let i=0;i<5;i++)D.buySkill(s,'dm_just');assert.equal(D.dmPerRoll(s,'just'),6,'max +5 DM per roll');
 });
 
-test('INCRE DICE: upgrades, auto roll, offline and prestige',()=>{
+test('INCRE DICE: area, money upgrades and roll skills',()=>{
  const D=loadDice();const s=D.fresh();
- assert.equal(D.perSecond(s),0);
- s.money=100;assert.equal(D.upgrade(s,'auto'),true);assert.equal(D.autoInterval(1),10);
- assert.ok(Math.abs(D.perSecond(s)-0.35)<1e-9,'one die averages 3.5 per 10s');
- s.value=2;assert.equal(D.payout(s,'white',4),9);
- s.luck=10;assert.equal(D.rollFace(s,seq(0.4)),6);assert.equal(D.avgFace(s),4.75);
- assert.ok(D.autoInterval(15)>=1);s.auto=15;assert.equal(D.upgCost(s,'auto'),Infinity);assert.equal(D.upgrade(s,'zzz'),false);
- const o=D.fresh();o.auto=1;o.owned.white=10;o.saved=1e12-3600e3;
- assert.equal(Math.round(D.offline(o,1e12).money),Math.round(10*3.5/10*3600*0.5));
- const p=D.fresh();p.allTime=27e6;p.owned.white=30;p.money=1e6;p.unlocked.push('ruby');p.owned.ruby=4;
- assert.equal(D.starGain(p),3);assert.equal(D.prestige(p),3);assert.equal(D.totalDice(p),1);assert.equal(p.money,0);assert.equal(p.stars,3);
- assert.equal(D.roll(p,'white',seq(0.99)).money,6*1.3);
- const n=D.normalize({v:2,owned:{white:99,ruby:3},unlocked:['ruby'],auto:99,money:-5});
- assert.equal(n.owned.white,50);assert.equal(n.owned.ruby,3);assert.equal(n.auto,15);assert.equal(n.money,0);
- assert.equal(D.normalize({v:1,money:5}).money,0,'old format starts fresh');
+ assert.equal(D.areaRadius(s),0);assert.equal(D.areaCost(s),Infinity);
+ s.dmOn=true;s.skills={overall:1,area:1};assert.equal(D.areaRadius(s),30);
+ s.money=100;assert.equal(D.buyArea(s),true);assert.equal(D.areaRadius(s),35);
+ s.money=50;assert.equal(D.buyMup(s,'just'),true);assert.equal(D.incomeMult(s,'just',1),1.4*1.25);
+ s.skills.speed=5;assert.equal(D.landTime(s),280);
+ s.skills.reroll=10;assert.ok(Math.abs(D.rerollChance(s)-0.3)<1e-9);
+ s.skills.high=10;assert.equal(D.rollFace(s,seq(0,0.1,0.99)),6,'low roll rerolled into the higher face');
+ s.skills.face6=2;assert.ok(Math.abs(D.payout(s,'just',6)-21)<1e-9);
+});
+
+test('INCRE DICE: idle offline earnings and prestige',()=>{
+ const D=loadDice();const now=1e12;
+ const o=D.fresh();o.autoRate=10;o.autoDmRate=2;o.saved=now-3600e3;
+ assert.equal(D.offline(o,now).money,0,'nothing without idle mode');
+ o.dmOn=true;o.skills={overall:1,area:1,idle:1};o.idle=true;
+ const r=D.offline(o,now);assert.equal(r.money,10*3600*0.5);assert.equal(r.dm,2*3600*0.5);
+ const far=D.normalize(JSON.parse(JSON.stringify(Object.assign({},o,{saved:now-48*3600e3}))));assert.equal(D.offline(far,now).sec,8*3600);
+ const p=D.fresh();p.allTime=27e8;p.money=5e6;p.dm=900;p.dmOn=true;p.skills={overall:3};p.owned.just=40;
+ assert.equal(D.starGain(p),3);assert.equal(D.prestige(p),3);
+ assert.equal(p.money,0);assert.equal(p.dm,0);assert.equal(p.dmOn,false);assert.equal(D.totalDice(p),1);assert.deepEqual({...p.skills},{});
+ assert.equal(p.stars,3);assert.equal(D.roll(p,'just',seq(0.99)).money,6*1.3);
+ const n=D.normalize({v:3,owned:{just:500,bronze:9},skills:{cap_just:2,zzz:4,idle:1},idle:true,money:-1,area:999});
+ assert.equal(n.owned.just,70);assert.equal(n.owned.bronze,undefined,'bronze not unlocked');assert.equal(n.skills.zzz,undefined);
+ assert.equal(n.money,0);assert.equal(n.area,50);
+ assert.equal(D.normalize({v:2,money:5}).money,0,'old format starts fresh');
 });
 
 test('INCREMENTAL WORLD blocks double-tap zoom and the copy menu on phones',()=>{
@@ -120,5 +144,5 @@ test('INCREMENTAL WORLD blocks double-tap zoom and the copy menu on phones',()=>
  assert.match(page,/'touchend'[\s\S]*passive:false/);
  assert.match(page,/contextmenu/);assert.match(page,/selectstart/);
  assert.match(css,/-webkit-touch-callout:none/);assert.match(css,/touch-action:manipulation/);
- assert.match(read('incremental/dice.js'),/'touchstart',e=>\{if\(!e\.target\.closest\('button:not\(\.dx-die\)'\)\)e\.preventDefault\(\);\},\{passive:false\}/);
+ assert.match(read('incremental/dice.js'),/'touchstart',e=>\{if\(!e\.target\.closest\('button:not\(\.dx-die\),\.dx-tree'\)\)e\.preventDefault\(\);\},\{passive:false\}/);
 });
