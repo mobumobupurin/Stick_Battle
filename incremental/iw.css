@@ -227,3 +227,26 @@ button.dx-item:disabled .dx-c{color:#ff3b3b}
 .dx-combo span{color:#d8e85a}
 .dx-combo.bump{animation:dxBump .18s ease-out}
 @keyframes dxBump{0%{scale:1.18}100%{scale:1}}
+.dx-next{padding:12px;border:2px dashed #5a4a7a;border-radius:8px;background:#17131f;font-family:var(--px);color:#ddd}
+.dx-next.ready{border-style:solid;border-color:#ffd84a;box-shadow:0 0 18px #ffd84a66;animation:dxGlowY 1s ease-in-out infinite alternate}
+@keyframes dxGlowY{to{box-shadow:0 0 28px #ffd84aaa}}
+.dx-next-top{display:grid;grid-template-columns:48px 1fr auto;gap:10px;align-items:center}
+.dx-next-top small{display:block;color:#c79bff;font-size:11px;letter-spacing:.12em}
+.dx-next-top b{font-size:16px;color:#fff}
+.dx-next-top em{font-style:normal;font-size:24px;font-weight:900;color:#ffd84a;text-shadow:0 0 10px #ffd84a88}
+.dx-next p{margin:8px 0;font-size:12px;line-height:1.6}.dx-next p b{color:#ffd84a}
+.dx-next>small{display:block;color:#9a9a9a;font-size:12px;margin-top:6px}
+.dx-bar{position:relative;height:20px;border:2px solid #000;border-radius:4px;background:#2a2238;overflow:hidden}
+.dx-bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#7a4ad6,#c79bff)}
+.dx-bar span{position:relative;display:block;text-align:center;font-size:11px;line-height:16px;color:#fff;text-shadow:1px 1px 0 #000}
+.dx-next .dx-gold{margin-top:8px}
+.dx-table.flash::after{content:"";position:absolute;inset:0;z-index:6;pointer-events:none;background:radial-gradient(circle,#fff8 0,#ffd84a44 40%,transparent 70%);animation:dxFlash .9s ease-out forwards}
+@keyframes dxFlash{0%{opacity:1}100%{opacity:0}}
+.dx-newdice{position:absolute;left:50%;top:42%;z-index:7;display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 28px;border:3px solid #000;border-radius:10px;background:#111e;box-shadow:0 0 40px #ffd84a88;transform:translate(-50%,-50%);font-family:var(--px);color:#fff;pointer-events:none;animation:dxNew 2.6s ease-out forwards}
+.dx-newdice small{color:#ffd84a;font-size:14px;letter-spacing:.2em}
+.dx-newdice .dx-die.mini{--sz:64px}
+.dx-newdice b{font-size:24px}
+.dx-newdice em{font-style:normal;font-size:34px;font-weight:900;color:#ffd84a;text-shadow:2px 2px 0 #000,0 0 16px #ffd84a}
+.dx-newdice span{font-size:12px;color:#bbb}
+@keyframes dxNew{0%{scale:.3;opacity:0}12%{scale:1.12;opacity:1}20%{scale:1}85%{opacity:1}100%{opacity:0;scale:1.05}}
+.dx-boost{padding:8px;border-radius:6px;background:#2a2410;color:#ffd84a!important;font-size:14px!important;text-align:center}.dx-boost b{font-size:22px}

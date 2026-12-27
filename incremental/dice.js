@@ -2,18 +2,20 @@
 // DiceSim は画面に依存しない計算部分（テストから直接呼べる）。数値の一覧は docs/INCREMENTAL_WORLD.md。
 const DiceSim=(()=>{
  // ---- ダイス7種 ----
+ // インフレ設計：新しいダイスは1つ前の15〜40倍稼ぐ。そのぶん解放DMは高い（我慢して貯める→解放で一気に跳ねる）
  // base：出目1あたりの収入 / price,r：購入価格 P(n)=price×r^n（n=いまの所持数）
  // upg：Moneyアップグレード「○○ Income」の価格 base×r^Lv / unlock：スキルツリーで解放するDM / dm：DM獲得量スキルの基準DM
  const TYPES=[
   {id:'just',   name:'ジャストダイス',     en:'Just Dice',    base:1,     price:10,  r:1.1,upg:{base:50,   r:1.6},unlock:0,     dm:15},
-  {id:'bronze', name:'ブロンズダイス',     en:'Bronze Dice',  base:8,     price:150, r:1.1,upg:{base:600,  r:1.6},unlock:50,    dm:40},
-  {id:'silver', name:'シルバーダイス',     en:'Silver Dice',  base:20,    price:410, r:1.1,upg:{base:3500, r:1.6},unlock:250,   dm:150},
-  {id:'gold',   name:'ゴールドダイス',     en:'Gold Dice',    base:120,   price:3000,r:1.1,upg:{base:32000,r:4},  unlock:1000,  dm:500},
-  {id:'emerald',name:'エメラルドダイス',   en:'Emerald Dice', base:900,   price:5e4, r:1.1,upg:{base:3.2e5,r:4},  unlock:5000,  dm:2000},
-  {id:'ruby',   name:'ルビーダイス',       en:'Ruby Dice',    base:6000,  price:5e5, r:1.1,upg:{base:1.28e6,r:4}, unlock:25000, dm:8000},
-  {id:'diamond',name:'ダイヤモンドダイス', en:'Diamond Dice', base:50000, price:5e6, r:1.1,upg:{base:4e7,  r:4},  unlock:120000,dm:30000}
+  {id:'bronze', name:'ブロンズダイス',     en:'Bronze Dice',  base:15,    price:150, r:1.1,upg:{base:600,  r:1.6},unlock:50,    dm:40},
+  {id:'silver', name:'シルバーダイス',     en:'Silver Dice',  base:250,   price:410, r:1.1,upg:{base:3500, r:1.6},unlock:400,   dm:150},
+  {id:'gold',   name:'ゴールドダイス',     en:'Gold Dice',    base:5000,  price:3000,r:1.1,upg:{base:32000,r:4},  unlock:3000,  dm:800},
+  {id:'emerald',name:'エメラルドダイス',   en:'Emerald Dice', base:1.2e5, price:5e4, r:1.1,upg:{base:3.2e5,r:4},  unlock:2e4,   dm:5000},
+  {id:'ruby',   name:'ルビーダイス',       en:'Ruby Dice',    base:3e6,   price:5e5, r:1.1,upg:{base:1.28e6,r:4}, unlock:1.5e5, dm:4e4},
+  {id:'diamond',name:'ダイヤモンドダイス', en:'Diamond Dice', base:1e8,   price:5e6, r:1.1,upg:{base:4e7,  r:4},  unlock:1e6,   dm:3e5}
  ];
  const T=Object.fromEntries(TYPES.map(t=>[t.id,t]));
+ const tier=id=>TYPES.findIndex(t=>t.id===id);
  const CAP_START=50,CAP_STEP=10,CAP_LEVELS=5,INCOME_MAX=10,AREA_MAX=50,DM_UNLOCK=1000;
 
  // ---- スキルツリー（DMで強化） x,y は画面上の位置 ----
@@ -28,7 +30,7 @@ const DiceSim=(()=>{
  ];
  for(let f=1;f<=6;f++)SKILLS.push({id:'face'+f,x:-1-((f-1)%3),y:1+Math.floor((f-1)/3),icon:'⚀⚁⚂⚃⚄⚅'[f-1],name:`出目${f}の収入`,desc:`出目${f}が出たときの収入が+50%ずつ増える。`,max:5,base:30+f*15,g:2,req:[f<=3?'speed':'face'+(f-3)]});
  TYPES.forEach((t,i)=>{
-  if(i>0)SKILLS.push({id:'unlock_'+t.id,x:i,y:0,dice:t.id,name:t.name+'解放',desc:`${t.name}を買えるようになる。出目1あたり$${t.base}。`,max:1,base:t.unlock,g:1,req:[i===1?'overall':'unlock_'+TYPES[i-1].id]});
+  if(i>0)SKILLS.push({id:'unlock_'+t.id,x:i,y:0,dice:t.id,name:t.name+'解放',desc:`${t.name}を買えるようになる。出目1あたり$${t.base.toLocaleString('ja-JP')}（強化前）。`,max:1,base:t.unlock,g:1,req:[i===1?'overall':'unlock_'+TYPES[i-1].id]});
   const need=i?['unlock_'+t.id]:['overall'];
   SKILLS.push({id:'cap_'+t.id,x:i,y:1,dice:t.id,mini:'cap',name:t.name+' 上限',desc:`${t.name}の購入上限が+${CAP_STEP}個ずつ増える（最大100個）。`,max:CAP_LEVELS,base:Math.max(20,t.unlock*0.6),g:2,req:need});
   SKILLS.push({id:'dm_'+t.id,x:i,y:2,dice:t.id,mini:'dm',name:t.name+' DM',desc:`${t.name}を振るたびにもらえるDMが+1ずつ増える（最大+5）。`,max:5,base:t.dm,g:2.5,req:need});
@@ -87,7 +89,11 @@ const DiceSim=(()=>{
  const starMult=s=>1+0.1*s.stars;
  const incomeMult=(s,id,face)=>T[id].base*Math.pow(1.4,s.mup[id]|0)*(1+0.5*lv(s,'face'+face))*(1+0.25*lv(s,'overall'))*(1+0.1*lv(s,'income'))*starMult(s);
  const payout=(s,id,face)=>face*incomeMult(s,id,face);
- const dmPerRoll=(s,id)=>s.dmOn?(1+lv(s,'dm_'+id))*starMult(s):0;
+ // DM：上位のダイスほど多い（ジャスト1、ブロンズ2…ダイヤ7）＋スキルで最大+5
+ const dmPerRoll=(s,id)=>s.dmOn?(1+tier(id)+lv(s,'dm_'+id))*starMult(s):0;
+ const nextDice=s=>TYPES.find(t=>!s.unlocked.includes(t.id))||null;
+ // 次のダイスが、いま持っている一番強いダイスの何倍稼ぐか（出目1あたりで比較）
+ function nextBoost(s){const n=nextDice(s);if(!n)return 0;const best=Math.max(...s.unlocked.map(id=>incomeMult(s,id,1)));return incomeMult(s,n.id,1)/best;}
  const landTime=s=>Math.round(700*(1-0.12*lv(s,'speed')));        // ms
  const rerollChance=s=>0.03*lv(s,'reroll');
  const highChance=s=>0.04*lv(s,'high');
@@ -129,7 +135,7 @@ const DiceSim=(()=>{
   gain(s,money,dm);return {sec,money,dm};
  }
  return {TYPES,SKILLS,SK,CAP_START,CAP_STEP,INCOME_MAX,AREA_MAX,DM_UNLOCK,fresh,normalize,lv,owned,totalDice,cap,price,maxBuy,buy,unlockDM,mupCost,buyMup,areaCost,buyArea,
-  skillCost,skillOpen,buySkill,incomeMult,payout,dmPerRoll,landTime,rerollChance,highChance,areaRadius,rollFace,gain,roll,settle,avgFaceIncome,tableValue,starsFor,starGain,prestige,offline};
+  skillCost,skillOpen,buySkill,incomeMult,payout,dmPerRoll,landTime,rerollChance,highChance,areaRadius,rollFace,gain,roll,settle,tier,nextDice,nextBoost,avgFaceIncome,tableValue,starsFor,starGain,prestige,offline};
 })();
 if(typeof module!=='undefined')module.exports=DiceSim;
 
@@ -372,6 +378,15 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   if(t.dataset.tab){if(t.dataset.tab==='skill'&&!s.dmOn)return toast('ショップで「ダークマター」を解放するとスキルツリーが使える',2500);tab=t.dataset.tab;lastSide='';lastTree='';render(true);}
   else{buyQty=t.dataset.q==='max'?'max':+t.dataset.q;lastSide='';render(true);}
  }
+ // 新しいダイスを解放した瞬間の演出：画面が光って倍率をドンと出す
+ function celebrate(id){
+  const t=S.TYPES[S.tier(id)],prev=S.TYPES[S.tier(id)-1],boost=S.incomeMult(s,id,1)/S.incomeMult(s,prev.id,1);
+  const b=document.createElement('div');b.className='dx-newdice';
+  b.innerHTML=`<small>NEW DICE!</small>${mini(id,6)}<b>${t.name}</b><em>収入 ×${F(boost)}</em><span>ショップで買えるようになった</span>`;
+  els.table.appendChild(b);els.table.classList.remove('flash');void els.table.offsetWidth;els.table.classList.add('flash');
+  setTimeout(()=>b.remove(),2600);
+  [0,90,180,300].forEach((ms,i)=>setTimeout(()=>IW.sound.coin(8+i*6),ms));
+ }
  function toast(msg,ms){const t=els.toast;if(!t)return;t.textContent=msg;t.hidden=false;clearTimeout(t._h);t._h=setTimeout(()=>t.hidden=true,ms);}
  function onSide(e){
   const b=e.target.closest('button[data-buy],button[data-dmunlock],button[data-mup],button[data-area],button[data-skill],button[data-prestige]');if(!b||b.disabled)return;
@@ -379,7 +394,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   else if(b.dataset.dmunlock){if(S.unlockDM(s)){IW.sound.fanfare();}if(s.dmOn)toast('ダークマター解放！ ダイスを振るとDMが貯まる。「スキル」タブでスキルツリーへ',4000);}
   else if(b.dataset.mup){if(S.buyMup(s,b.dataset.mup))IW.sound.buy();}
   else if(b.dataset.area){if(S.buyArea(s))IW.sound.buy();}
-  else if(b.dataset.skill){const id=b.dataset.skill;if(S.buySkill(s,id)){const n=S.SK[id];(id.startsWith('unlock_')||id==='area'||id==='idle'?IW.sound.fanfare:IW.sound.buy)();if(id.startsWith('unlock_'))toast(`${n.name}！ ショップで買えるようになった`,3000);else if(id==='idle')toast('放置モード解放！ 左上のボタンかIキーで切り替え',3500);else if(id==='area')toast('エリア解放！ カーソルのまわりもまとめて振れる',3000);}}
+  else if(b.dataset.skill){const id=b.dataset.skill;if(S.buySkill(s,id)){const n=S.SK[id];(id.startsWith('unlock_')||id==='area'||id==='idle'?IW.sound.fanfare:IW.sound.buy)();if(id.startsWith('unlock_'))celebrate(n.dice);else if(id==='idle')toast('放置モード解放！ 左上のボタンかIキーで切り替え',3500);else if(id==='area')toast('エリア解放！ カーソルのまわりもまとめて振れる',3000);}}
   else if(b.dataset.prestige){
    const g=S.starGain(s);
    if(g&&confirm(`転生しますか？\nお金・DM・ダイス・強化・スキルはリセットされ、スターが ${g} 個増えます（収入とDM +${g*10}%）。`)){S.prestige(s);syncDice();tab='shop';save();toast(`転生！ スター ${s.stars} 個`,4000);}
@@ -431,7 +446,11 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
    return item(`data-buy="${t.id}"`,!full&&c<=s.money,mini(t.id),t.name+(q>1&&!full?` ×${q}`:''),`<small>出目1あたり $${F(S.incomeMult(s,t.id,1))}</small>`,`<em>${n}/${c0}</em>${full?'<span class="dx-c max">MAX</span>':`<span class="dx-c">$${F(c)}</span>`}`);
   }).join('');
   if(!s.dmOn)h+=item('data-dmunlock="1"',s.money>=S.DM_UNLOCK,'<span class="dx-ic dm">◆</span>','ダークマターを解放','<small>ダイスを振るとDMがもらえるようになり、スキルツリーが使える。</small>',`<span class="dx-c">$${F(S.DM_UNLOCK)}</span>`);
-  else{const nx=S.TYPES.find(t=>!s.unlocked.includes(t.id));if(nx)h+=`<p class="dx-note">次のダイス：${nx.name}（スキルツリーで ${F(nx.unlock)} DM）</p>`;}
+  else{const nx=S.nextDice(s);if(nx){const open=S.skillOpen(s,'unlock_'+nx.id),pct=Math.min(100,s.dm/nx.unlock*100),ok=open&&s.dm>=nx.unlock;
+   h+=`<div class="dx-next${ok?' ready':''}"><div class="dx-next-top">${mini(nx.id,6)}<div><small>NEXT DICE</small><b>${nx.name}</b></div><em>×${F(S.nextBoost(s))}</em></div>
+    <p>出目1あたり <b>$${F(S.incomeMult(s,nx.id,1))}</b>（いまの最強ダイスの<b>${F(S.nextBoost(s))}倍</b>）</p>
+    <div class="dx-bar"><i style="width:${pct.toFixed(1)}%"></i><span>◆ ${F(s.dm)} / ${F(nx.unlock)} DM</span></div>
+    ${ok?`<button class="dx-gold" data-skill="unlock_${nx.id}">解放する！</button>`:open?'<small>DMを貯めて解放しよう</small>':'<small>スキルツリーで手前のスキルを先に取ろう</small>'}</div>`;}}
   return h;
  }
  function upHtml(){
@@ -458,7 +477,8 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
  function skillSide(){
   const n=S.SK[selSkill]||S.SKILLS[0],l=S.lv(s,n.id),c=S.skillCost(s,n.id),open=S.skillOpen(s,n.id),max=l>=n.max;
   const reqs=n.req.filter(r=>!S.lv(s,r)).map(r=>S.SK[r].name);
-  return `<div class="dx-dmbox">◆ ${F(s.dm)} DM</div><div class="dx-skill"><h3>${n.name}</h3><p>${n.desc}</p><dl><dt>レベル</dt><dd>${l} / ${n.max}</dd>${max?'':`<dt>必要DM</dt><dd>${F(c)}</dd>`}</dl>
+  const boost=n.id.startsWith('unlock_')&&!max?S.incomeMult(s,n.dice,1)/Math.max(...s.unlocked.map(id=>S.incomeMult(s,id,1))):0;
+  return `<div class="dx-dmbox">◆ ${F(s.dm)} DM</div><div class="dx-skill"><h3>${n.name}</h3><p>${n.desc}</p>${boost?`<p class="dx-boost">いまの最強ダイスの <b>×${F(boost)}</b> 稼ぐ！</p>`:''}<dl><dt>レベル</dt><dd>${l} / ${n.max}</dd>${max?'':`<dt>必要DM</dt><dd>${F(c)}</dd>`}</dl>
    ${reqs.length?`<p class="dx-note">先に「${reqs.join('」「')}」を取ろう</p>`:''}
    <button class="dx-gold" data-skill="${n.id}" ${!max&&open&&c<=s.dm?'':'disabled'}>${max?'取得済み':open?`取得する（${F(c)} DM）`:'まだ取れない'}</button></div>
    <p class="dx-note">ツリーのアイコンを押すと説明が出る。光っているのはいま取れるスキル。</p>`;
