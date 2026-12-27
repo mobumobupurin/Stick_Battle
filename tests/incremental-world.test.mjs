@@ -75,36 +75,41 @@ test('INCRE DICE is game 01 and loads before the hub',()=>{
  assert.match(read('incremental/dojo.js'),/id:'dojo',no:'02'/);
 });
 
-test('INCRE DICE: a tap rolls the die and pays the face value',()=>{
+test('INCRE DICE: tapping a die pays its face value',()=>{
  const D=loadDice();const s=D.fresh();
- const r=D.roll(s,seq(0.99));            // 1+floor(0.99*6)=6
- assert.deepEqual([...r.faces],[6]);assert.equal(r.money,6);assert.equal(s.money,6);assert.equal(s.rolls,1);
- D.roll(s,seq(0));assert.equal(s.money,7);
+ assert.equal(D.totalDice(s),1);
+ const r=D.roll(s,'white',seq(0.99));     // 1+floor(0.99*6)=6
+ assert.equal(r.face,6);assert.equal(r.money,6);assert.equal(s.money,6);assert.equal(s.rolls,1);
+ D.roll(s,'white',seq(0));assert.equal(s.money,7);
+ assert.equal(D.roll(s,'nope'),null);
 });
 
-test('INCRE DICE: levels, extra dice and combos',()=>{
- const D=loadDice();const s=D.fresh();
- assert.equal(D.dieMult(1),1);assert.equal(D.dieMult(9),9);assert.equal(D.dieMult(10),20);
- s.money=10;assert.equal(D.levelUp(s,0),1);assert.equal(s.dice[0],2);assert.equal(s.money,0);
- assert.equal(D.addDie(s),false);s.money=60;assert.equal(D.addDie(s),true);assert.equal(s.dice.length,2);
- assert.equal(D.comboOf([3,3]).mult,2);assert.equal(D.comboOf([3,3,3,1]).mult,5);
- assert.equal(D.comboOf([2,3,4,5]).name,'ストレート');assert.equal(D.comboOf([2,3,4,5]).mult,10);
- assert.equal(D.comboOf([1,3,5]).mult,1);
- assert.equal(D.comboOf([4,4],4).mult,1+1*2);   // コンボLv4でボーナス2倍
- const p=D.payout(s,[3,3]);assert.equal(p.sum,3*2+3*1);assert.equal(p.money,18);
- s.money=1e9;const k=D.maxLevels(0,s.dice[0],1e9);assert.ok(D.levelCost(0,s.dice[0],k)<=1e9&&D.levelCost(0,s.dice[0],k+1)>1e9);
+test('INCRE DICE: buying dice, 50 cap and unlocking new types',()=>{
+ const D=loadDice();const s=D.fresh();const W=D.TYPES[0];
+ assert.equal(D.buyCost(W,1),Math.ceil(5*1.13));
+ s.money=5.65;assert.equal(D.buy(s,'white'),0);s.money=6;assert.equal(D.buy(s,'white'),1);assert.equal(D.owned(s,'white'),2);
+ s.money=1e12;assert.equal(D.buy(s,'white','max'),48);assert.equal(D.owned(s,'white'),50);assert.equal(D.buy(s,'white'),0);
+ assert.equal(D.buy(s,'ruby'),0,'locked');
+ assert.equal(D.unlock(s,'obsidian'),false,'must unlock in order');
+ const m=s.money;assert.equal(D.unlock(s,'ruby'),true);assert.equal(s.money,m-1000);assert.equal(D.owned(s,'ruby'),1);
+ assert.equal(D.roll(s,'ruby',seq(0)).money,8);
+ assert.equal(D.nextLocked(s).id,'obsidian');
 });
 
-test('INCRE DICE: upgrades, luck, auto roll, offline and prestige',()=>{
+test('INCRE DICE: upgrades, auto roll, offline and prestige',()=>{
  const D=loadDice();const s=D.fresh();
  assert.equal(D.perSecond(s),0);
- s.money=80;assert.equal(D.upgrade(s,'auto'),true);assert.equal(D.autoInterval(s.auto),2);
- assert.ok(Math.abs(D.perSecond(s)-3.5/2)<0.3,'average die is 3.5 per 2s');
- s.luck=10;assert.deepEqual([...D.rollFaces(s,seq(0.4))],[6]);
- s.auto=15;assert.ok(D.autoInterval(s.auto)>=0.2);assert.equal(D.autoCost(15),Infinity);
- const o=D.fresh();o.auto=1;o.saved=1e12-3600e3;const r=D.offline(o,1e12);assert.ok(r.money>2500&&r.money<3800);
- const p=D.fresh();p.allTime=27e6;p.dice=[50,20];p.money=1e6;
- assert.equal(D.starGain(p),3);assert.equal(D.prestige(p),3);assert.deepEqual([...p.dice],[1]);assert.equal(p.money,0);assert.equal(p.stars,3);
- assert.equal(D.roll(p,seq(0.99)).money,6*1.3);
- const n=D.normalize({dice:[0,'x',5,1,1,1,1,1],auto:99,money:-5});assert.equal(n.dice.length,6);assert.equal(n.dice[0],1);assert.equal(n.auto,15);assert.equal(n.money,0);
+ s.money=100;assert.equal(D.upgrade(s,'auto'),true);assert.equal(D.autoInterval(1),10);
+ assert.ok(Math.abs(D.perSecond(s)-0.35)<1e-9,'one die averages 3.5 per 10s');
+ s.value=2;assert.equal(D.payout(s,'white',4),9);
+ s.luck=10;assert.equal(D.rollFace(s,seq(0.4)),6);assert.equal(D.avgFace(s),4.75);
+ assert.ok(D.autoInterval(15)>=1);s.auto=15;assert.equal(D.upgCost(s,'auto'),Infinity);assert.equal(D.upgrade(s,'zzz'),false);
+ const o=D.fresh();o.auto=1;o.owned.white=10;o.saved=1e12-3600e3;
+ assert.equal(Math.round(D.offline(o,1e12).money),Math.round(10*3.5/10*3600*0.5));
+ const p=D.fresh();p.allTime=27e6;p.owned.white=30;p.money=1e6;p.unlocked.push('ruby');p.owned.ruby=4;
+ assert.equal(D.starGain(p),3);assert.equal(D.prestige(p),3);assert.equal(D.totalDice(p),1);assert.equal(p.money,0);assert.equal(p.stars,3);
+ assert.equal(D.roll(p,'white',seq(0.99)).money,6*1.3);
+ const n=D.normalize({v:2,owned:{white:99,ruby:3},unlocked:['ruby'],auto:99,money:-5});
+ assert.equal(n.owned.white,50);assert.equal(n.owned.ruby,3);assert.equal(n.auto,15);assert.equal(n.money,0);
+ assert.equal(D.normalize({v:1,money:5}).money,0,'old format starts fresh');
 });
