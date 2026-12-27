@@ -29,3 +29,12 @@
 ![スマホタイトル](images/menu-title-mobile.png)
 ![スマホキャラ選択](images/menu-fighters-mobile.png)
 ![ステージとルール](images/menu-arena-desktop.png)
+
+## ワールドセレクト（2026-12）
+タイトルの次に「どこで遊ぶか」を4つから選ぶ画面 `#sc-world` を追加（`src/game/30-world-select.js`）。
+- 01 STICK BATTLE ONLINE → モードセレクト（CPU対戦・オンライン対戦・チャレンジ・あそびかた の4つだけに整理）
+- 02 アソビ大全 → ゲームHUBのオンライン入口（戻るとワールドセレクトへ）
+- 03 STICK CASINO → `world/`
+- 04 INCREMENTAL WORLD → `incremental/`
+
+モードセレクトの「◀ ワールド」でワールドセレクトに、ワールドセレクトの「◀ タイトル」でタイトルに戻る。招待URL（?room=）から来た人は従来どおりタイトルのタップで直接部屋に入る。ボタンのID（go-hub / go-casino / go-incremental）は変えずにワールドセレクトへ移したので、既存の処理はそのまま動く。

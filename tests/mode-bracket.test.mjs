@@ -8,8 +8,10 @@ test('mode cards and all linked buttons exist exactly once',()=>{
  for(const id of ['go-cpu','go-online','go-more','go-hub','go-howto','extra-training','extra-kumite','extra-tournament','extra-ranking','tour-offline','tour-network']){
   assert.equal(html.split('id="'+id+'"').length-1,1,id);
  }
- const order=['go-cpu','go-online','go-more','go-hub','go-howto'].map(id=>html.indexOf('id="'+id+'"'));
- assert.deepEqual([...order].sort((a,b)=>a-b),order,'main menu keeps CPU → online → challenge → hub → guide order');
+ const order=['go-cpu','go-online','go-more','go-howto'].map(id=>html.indexOf('id="'+id+'"'));
+ assert.deepEqual([...order].sort((a,b)=>a-b),order,'mode menu keeps CPU → online → challenge → guide order');
+ const worlds=['go-world-battle','go-hub','go-casino','go-incremental'].map(id=>html.indexOf('id="'+id+'"'));
+ assert.deepEqual([...worlds].sort((a,b)=>a-b),worlds,'world select keeps battle → asobi → casino → incremental order');
  assert.ok(html.includes('全キャラのCPUが次々に登場'));
  assert.ok(!html.includes('最強固定'));
 });

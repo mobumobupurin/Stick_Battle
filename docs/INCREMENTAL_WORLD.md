@@ -1,6 +1,6 @@
 # INCREMENTAL WORLD
 
-GitHub Pages `/Stick_Battle/incremental/`。本編メインメニューの「07 INCREMENTAL WORLD」から開く独立ページ（STICK CASINO と同じ扱い）。ビルド不要の素のHTML/JS/CSSで、`index.html` の生成対象には入らない。
+GitHub Pages `/Stick_Battle/incremental/`。タイトルの次の「ワールドセレクト」の「04 INCREMENTAL WORLD」から開く独立ページ（STICK CASINO と同じ扱い）。ビルド不要の素のHTML/JS/CSSで、`index.html` の生成対象には入らない。
 
 | ファイル | 役割 |
 |---|---|

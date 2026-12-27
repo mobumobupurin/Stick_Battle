@@ -5,10 +5,9 @@ import vm from 'node:vm';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 function load(){const ctx={Math,Date,console};vm.createContext(ctx);vm.runInContext(read('incremental/core.js')+';'+read('incremental/dojo.js')+';globalThis.IW=IW;globalThis.D=DojoSim;',ctx);return ctx;}
 
-test('INCREMENTAL WORLD: main menu has entry 07 that opens /incremental/',()=>{
+test('INCREMENTAL WORLD: world select card opens /incremental/',()=>{
  const html=read('src/index.template.html');
  assert.match(html,/id="go-incremental"[\s\S]*?<b>INCREMENTAL WORLD<\/b>/);
- assert.match(html,/data-for="go-incremental"/);
  assert.match(read('src/game/29-arcade-ui.js'),/go-incremental[\s\S]*\.\/incremental\//);
  const page=read('incremental/index.html');
  for(const f of ['core.js','dojo.js','hub.js','iw.css'])assert.ok(page.includes(f),f);

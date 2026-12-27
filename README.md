@@ -57,7 +57,7 @@ Previous design history: [立体機動再設計](docs/EREN_FREEDOM_REWORK.md). O
 
 ### INCREMENTAL WORLD
 
-メインメニュー「07」から開く独立ページ `incremental/`。インクリメンタルゲームを登録するだけで増やせる構成：[仕組みと遊び方](docs/INCREMENTAL_WORLD.md)。
+タイトルの次の「ワールドセレクト」から開く独立ページ `incremental/`。インクリメンタルゲームを登録するだけで増やせる構成：[仕組みと遊び方](docs/INCREMENTAL_WORLD.md)。
 
 ### Menu UI
 
