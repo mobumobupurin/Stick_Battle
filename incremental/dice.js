@@ -261,15 +261,15 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   const sp=Math.hypot(vx,vy),ol=Math.hypot(ox,oy)||1;   // sp：カーソルの速さ px/ms
   let ax=(sp?vx/sp*Math.min(1,sp)*1.4:0)+ox/ol*0.3+rnd(-0.45,0.45),ay=(sp?vy/sp*Math.min(1,sp)*1.4:0)+oy/ol*0.3+rnd(-0.45,0.45);
   const al=Math.hypot(ax,ay)||1,k=scaleK(),mob=W<820?0.72:1;
-  const v=(rnd(230,400)+Math.min(650,sp*520))*mob*k;
-  d.vx=ax/al*v;d.vy=ay/al*v;d.vz=rnd(240,310)*mob*k;d.z=0.01;d.w=(Math.random()<0.5?-1:1)*rnd(520,980)*k;
+  const v=(rnd(28,55)+Math.min(35,sp*30))*mob*k;   // その場の周りで転がる程度（ダイス1〜2個分）
+  d.vx=ax/al*v;d.vy=ay/al*v;d.vz=rnd(200,250)*mob*k;d.z=0.01;d.w=(Math.random()<0.5?-1:1)*rnd(520,980)*k;
   d.result=S.rollFace(s);d.flip=0;d.t0=performance.now();
   d.el.classList.add('air');moving.add(d);
  }
  function kick(d,vx,vy,ox,oy,now){
   d.kickT=now;const k=scaleK(),sp=Math.hypot(vx,vy),ol=Math.hypot(ox,oy)||1;
-  let ax=(sp?vx/sp:0)*1.2+ox/ol*0.35,ay=(sp?vy/sp:0)*1.2+oy/ol*0.35;const al=Math.hypot(ax,ay)||1,v=(rnd(140,240)+Math.min(400,sp*350))*k;
-  d.vx+=ax/al*v;d.vy+=ay/al*v;if(d.z<1){d.vz=rnd(120,190)*k;d.z=0.01;}d.w+=(Math.random()<0.5?-1:1)*rnd(300,600)*k;d.t0=Math.max(d.t0,now-2500);
+  let ax=(sp?vx/sp:0)*1.2+ox/ol*0.35,ay=(sp?vy/sp:0)*1.2+oy/ol*0.35;const al=Math.hypot(ax,ay)||1,v=(rnd(25,45)+Math.min(30,sp*25))*k;
+  d.vx+=ax/al*v;d.vy+=ay/al*v;if(d.z<1){d.vz=rnd(90,140)*k;d.z=0.01;}d.w+=(Math.random()<0.5?-1:1)*rnd(300,600)*k;d.t0=Math.max(d.t0,now-2500);
   Snd.clack(0.45,d);
  }
  function pushRest(o,nx,ny,v){            // 止まっているダイスを押す
@@ -280,7 +280,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
  let grid=new Map();
  function physStep(dt,now){
   if(!moving.size)return;
-  const k=scaleK(),G=1500*k*k,FR=1100*k,half=dieHalf(),minD=half*1.8,top=H*0.11;
+  const k=scaleK(),G=1500*k*k,FR=1700*k,half=dieHalf(),minD=half*1.8,top=H*0.11;
   for(const d of moving){
    if(!d.el.isConnected){moving.delete(d);continue;}
    // 高さ：重力で落ちてきて、テーブルに当たると跳ねる
@@ -300,10 +300,10 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
     if(d.py<top+m)d.vy+=(top+m-d.py)*K*dt;else if(d.py>H-m)d.vy-=(d.py-(H-m))*K*dt;}
    d.px+=d.vx*dt;d.py+=d.vy*dt;
    // 壁で跳ね返る
-   if(d.px<half){d.px=half;if(d.vx<0){d.vx=-d.vx*0.75;if(d.vx>80)Snd.clack(0.35,d);}}
-   else if(d.px>W-half){d.px=W-half;if(d.vx>0){d.vx=-d.vx*0.75;if(-d.vx>80)Snd.clack(0.35,d);}}
-   if(d.py<top){d.py=top;if(d.vy<0){d.vy=-d.vy*0.75;if(d.vy>80)Snd.clack(0.35,d);}}
-   else if(d.py>H-half){d.py=H-half;if(d.vy>0){d.vy=-d.vy*0.75;if(-d.vy>80)Snd.clack(0.35,d);}}
+   if(d.px<half){d.px=half;if(d.vx<0){d.vx=-d.vx*0.55;if(d.vx>80)Snd.clack(0.35,d);}}
+   else if(d.px>W-half){d.px=W-half;if(d.vx>0){d.vx=-d.vx*0.55;if(-d.vx>80)Snd.clack(0.35,d);}}
+   if(d.py<top){d.py=top;if(d.vy<0){d.vy=-d.vy*0.55;if(d.vy>80)Snd.clack(0.35,d);}}
+   else if(d.py>H-half){d.py=H-half;if(d.vy>0){d.vy=-d.vy*0.55;if(-d.vy>80)Snd.clack(0.35,d);}}
    // 回転：空中では勢いよく、床では速さに合わせて弱まる
    d.r+=d.w*dt;if(d.z===0){d.w*=Math.max(0,1-5*dt);const lim=sp*2.2;if(Math.abs(d.w)>lim)d.w=Math.sign(d.w)*lim;}
    // 跳ねている間は出目がパラパラ変わる
@@ -339,7 +339,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
       d.px-=nx*ov/2;d.py-=ny*ov/2;o.px+=nx*ov/2;o.py+=ny*ov/2;
      }else{
       const vn=d.vx*nx+d.vy*ny;
-      if(vn>40*k){pushRest(o,nx,ny,vn*0.55);d.vx-=nx*vn*0.4;d.vy-=ny*vn*0.4;if(vn>110*k)Snd.clack(Math.min(0.7,vn/(600*k)),o);}
+      if(vn>25*k){pushRest(o,nx,ny,vn*0.3);d.vx-=nx*vn*0.5;d.vy-=ny*vn*0.5;if(vn>110*k)Snd.clack(Math.min(0.7,vn/(600*k)),o);}
       o.px+=nx*ov*0.6;o.py+=ny*ov*0.6;d.px-=nx*ov*0.4;d.py-=ny*ov*0.4;
       o.x=o.px/W*100;o.y=o.py/H*100;if(!moving.has(o))place(o);
      }
