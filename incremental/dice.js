@@ -151,7 +151,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   });
  }
  function addDie(id,drop){
-  const d={id,x:rnd(6,92),y:rnd(14,90),r:rnd(-25,25),face:1+Math.floor(Math.random()*6),busy:false};
+  const d={id,x:rnd(3,97),y:rnd(12,96),r:rnd(-25,25),face:1+Math.floor(Math.random()*6),busy:false};
   const el=document.createElement('button');el.type='button';el.className='dx-die t-'+id+(drop?' drop':'');el.tabIndex=-1;el.setAttribute('aria-label',S.TYPES.find(t=>t.id===id).name);
   el.innerHTML=pips(d.face);d.el=el;place(d);els.layer.appendChild(el);dice.push(d);
   if(drop)setTimeout(()=>el.classList.remove('drop'),500);
@@ -168,7 +168,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   const r=S.roll(s,d.id);d.face=r.face;
   if(!anim){d.el.innerHTML=pips(r.face);return r;}
   d.busy=true;
-  d.x=Math.min(93,Math.max(5,d.x+rnd(-5,5)));d.y=Math.min(91,Math.max(13,d.y+rnd(-5,5)));d.r=rnd(-30,30);
+  d.x=Math.min(97,Math.max(3,d.x+rnd(-3,3)));d.y=Math.min(96,Math.max(12,d.y+rnd(-3,3)));d.r=rnd(-30,30);
   d.el.classList.remove('rolling');void d.el.offsetWidth;d.el.classList.add('rolling');place(d);
   let k=0;const spin=setInterval(()=>{if(!mounted)return clearInterval(spin);d.el.innerHTML=pips(1+Math.floor(Math.random()*6));if(++k>=3){clearInterval(spin);d.el.innerHTML=pips(r.face);d.busy=false;pop(d,r);if(r.face===6&&s.chain)chain(d);}},90);
   return r;
