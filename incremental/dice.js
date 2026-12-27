@@ -128,6 +128,8 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   const tb=els.table;
   tb.addEventListener('pointerdown',e=>{if(e.target.closest('button:not(.dx-die)'))return;e.preventDefault();dragging=true;hitAt(e);});
   tb.addEventListener('pointermove',e=>{if(dragging)hitAt(e);});
+  // iOSはpointerdownを止めても拡大・選択が起きるので、テーブル上のタッチ自体を止める（ボタンは除く）
+  tb.addEventListener('touchstart',e=>{if(!e.target.closest('button:not(.dx-die)'))e.preventDefault();},{passive:false});
   addEventListener('pointerup',stopDrag);addEventListener('pointercancel',stopDrag);
   root.querySelector('[data-act=back]').onclick=e=>{e.stopPropagation();onBack&&onBack();};
   if(off.money>0)toast(`留守のあいだにサイコロが勝手に転がって $${F(off.money)} 稼ぎました（${IW.fmtTime(off.sec)}）`,6000);

@@ -3,6 +3,11 @@
 html,body{margin:0;background:var(--bg);color:var(--ink);min-height:100%}
 body{background:radial-gradient(1200px 600px at 80% -10%,#1d2440 0,transparent 60%),radial-gradient(900px 500px at -10% 110%,#2a1a10 0,transparent 60%),var(--bg);background-attachment:fixed}
 button{font:inherit;color:inherit;cursor:pointer}
+/* スマホ：ダブルタップ拡大・長押しのコピーメニュー・文字選択を止める */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+body{-webkit-tap-highlight-color:transparent}
+button,a,.iw-game,.iw-game *{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.iw-game .dx-table,.iw-game .dx-table *{touch-action:none}
 [hidden]{display:none!important}
 
 .iw-bar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:16px;padding:10px clamp(12px,3vw,28px);background:#07090ee6;backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
