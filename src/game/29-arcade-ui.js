@@ -23,3 +23,5 @@ function axInitMenus(){
 axInitMenus();
 // STICK CASINO is a standalone game page.
 document.getElementById('go-casino')?.addEventListener('click',()=>{location.href='./world/';});
+// INCREMENTAL WORLD is a standalone game page.
+document.getElementById('go-incremental')?.addEventListener('click',()=>{location.href='./incremental/';});

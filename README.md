@@ -55,6 +55,10 @@ Previous design history: [立体機動再設計](docs/EREN_FREEDOM_REWORK.md). O
 
 金木の現行連携・復帰技：[乱舞の締めスマッシュと上特殊の復帰強化](docs/KANEKI_FINISHER_RECOVERY.md)。V42採用後は全員再読み込み・新規ルームが必要。
 
+### INCREMENTAL WORLD
+
+メインメニュー「07」から開く独立ページ `incremental/`。インクリメンタルゲームを登録するだけで増やせる構成：[仕組みと遊び方](docs/INCREMENTAL_WORLD.md)。
+
 ### Menu UI
 
 タイトル・モード・キャラ検索/絞り込み・ステージプレビュー・対戦確認を刷新：[画面と検証記録](docs/MENU_REDESIGN.md)。
