@@ -220,7 +220,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   });
  }
  function addDie(id,drop){
-  const d={id,x:rnd(2,98),y:rnd(11,97),r:rnd(-25,25),face:1+Math.floor(Math.random()*6),busy:false,auto:false,vx:0,vy:0,z:0,vz:0,w:0};d.px=d.x/100*W;d.py=d.y/100*H;
+  const d={id,x:rnd(2,98),y:rnd(11,97),r:rnd(-25,25),face:1+Math.floor(Math.random()*6),busy:false,auto:false,vx:0,vy:0,z:0,vz:0,w:0};d.px=d.x/100*W;d.py=d.y/100*H;d.hx=d.x;d.hy=d.y;   // hx,hy：定位置（%）
   const el=document.createElement('span');el.className='dx-die t-'+id+(drop?' drop':'');
   el.innerHTML=pips(d.face);d.el=el;place(d);els.layer.appendChild(el);dice.push(d);
   if(drop)setTimeout(()=>el.classList.remove('drop'),450);
@@ -259,16 +259,22 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   if(d.busy||!mounted)return;
   d.busy=true;d.auto=auto;d.noRoll=false;
   const sp=Math.hypot(vx,vy),ol=Math.hypot(ox,oy)||1;   // sp：カーソルの速さ px/ms
-  let ax=(sp?vx/sp*Math.min(1,sp)*1.4:0)+ox/ol*0.3+rnd(-0.45,0.45),ay=(sp?vy/sp*Math.min(1,sp)*1.4:0)+oy/ol*0.3+rnd(-0.45,0.45);
+  // 向き：ランダム＋なぞった方向。定位置から離れているほど定位置の方へ戻りやすい（四隅に溜まらない）
+  const [hx,hy]=homePull(d);
+  let ax=(sp?vx/sp*Math.min(1,sp)*0.8:0)+rnd(-1,1)+hx,ay=(sp?vy/sp*Math.min(1,sp)*0.8:0)+rnd(-1,1)+hy;
   const al=Math.hypot(ax,ay)||1,k=scaleK(),mob=W<820?0.72:1;
   const v=(rnd(28,55)+Math.min(35,sp*30))*mob*k;   // その場の周りで転がる程度（ダイス1〜2個分）
   d.vx=ax/al*v;d.vy=ay/al*v;d.vz=rnd(200,250)*mob*k;d.z=0.01;d.w=(Math.random()<0.5?-1:1)*rnd(520,980)*k;
   d.result=S.rollFace(s);d.flip=0;d.t0=performance.now();
   d.el.classList.add('air');moving.add(d);
  }
+ function homePull(d){
+  const dx=(d.hx-d.x)/100*W,dy=(d.hy-d.y)/100*H,dist=Math.hypot(dx,dy)||1,w=Math.min(1.6,dist/(dieHalf()*3));
+  return [dx/dist*w,dy/dist*w];
+ }
  function kick(d,vx,vy,ox,oy,now){
-  d.kickT=now;const k=scaleK(),sp=Math.hypot(vx,vy),ol=Math.hypot(ox,oy)||1;
-  let ax=(sp?vx/sp:0)*1.2+ox/ol*0.35,ay=(sp?vy/sp:0)*1.2+oy/ol*0.35;const al=Math.hypot(ax,ay)||1,v=(rnd(25,45)+Math.min(30,sp*25))*k;
+  d.kickT=now;const k=scaleK(),sp=Math.hypot(vx,vy),[hx,hy]=homePull(d);
+  let ax=(sp?vx/sp:0)*0.8+rnd(-0.8,0.8)+hx,ay=(sp?vy/sp:0)*0.8+rnd(-0.8,0.8)+hy;const al=Math.hypot(ax,ay)||1,v=(rnd(25,45)+Math.min(30,sp*25))*k;
   d.vx+=ax/al*v;d.vy+=ay/al*v;if(d.z<1){d.vz=rnd(90,140)*k;d.z=0.01;}d.w+=(Math.random()<0.5?-1:1)*rnd(300,600)*k;d.t0=Math.max(d.t0,now-2500);
   Snd.clack(0.45,d);
  }
