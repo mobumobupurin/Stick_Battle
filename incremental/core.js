@@ -43,14 +43,14 @@ const IW=(()=>{
   // サイコロがテーブルや他のサイコロに当たる「カッ」。一度にたくさん鳴ると重なって「カラカラ」になる
   function clack(vol=1,opt={}){
    if(!ready())return;
-   const now=ctx.currentTime;if(now-win>0.03){win=now;cnt=0;}if(++cnt>6)return;   // 30msに6音まで
+   const now=ctx.currentTime;if(now-win>0.035){win=now;cnt=0;}if(++cnt>4)return;   // 35msに4音まで（鳴らしすぎると重くなる）
    const t=now+Math.random()*0.006,v=Math.min(1,vol)*(0.75+Math.random()*0.5);
    const n=ctx.createBufferSource();n.buffer=noise;n.playbackRate.value=0.8+Math.random()*0.5;
    const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=(opt.low?1500:2400)+Math.random()*2200;bp.Q.value=2.2;
    const g=ctx.createGain();env(g,t,v*0.7,0.05);n.connect(bp);bp.connect(g);g.connect(master);n.start(t);n.stop(t+0.06);
    const o=ctx.createOscillator();o.type='triangle';o.frequency.setValueAtTime((opt.low?700:1100)+Math.random()*900,t);o.frequency.exponentialRampToValueAtTime(400,t+0.03);
    const og=ctx.createGain();env(og,t,v*0.22,0.035);o.connect(og);og.connect(master);o.start(t);o.stop(t+0.04);
-   if(opt.ring){const r=ctx.createOscillator();r.type='sine';r.frequency.value=opt.ring*(0.97+Math.random()*0.06);const rg=ctx.createGain();env(rg,t,v*0.09,0.14);r.connect(rg);rg.connect(master);r.start(t);r.stop(t+0.15);}
+   if(opt.ring&&cnt<=2){const r=ctx.createOscillator();r.type='sine';r.frequency.value=opt.ring*(0.97+Math.random()*0.06);const rg=ctx.createGain();env(rg,t,v*0.09,0.14);r.connect(rg);rg.connect(master);r.start(t);r.stop(t+0.15);}
   }
   function tone(freqs,step=0.06,len=0.12,type='square',vol=0.12){
    if(!ready())return;const t0=ctx.currentTime;

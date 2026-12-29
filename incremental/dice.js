@@ -161,7 +161,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
    <div class="dx-table" data-k="table">
     <div class="dx-hud"><button class="dx-back" data-act="back">‹ WORLD</button><span class="dx-name">INCRE DICE</span><button class="dx-idle" data-act="idle" data-k="idleBtn" hidden></button><button class="dx-snd" data-act="snd" data-k="snd" title="音のON/OFF"></button></div>
     <div class="dx-money"><span data-k="money">$0</span><b data-k="dm" hidden></b><small data-k="rate"></small><em data-k="stars"></em></div>
-    <div class="dx-layer" data-k="layer"></div>
+    <canvas class="dx-canvas" data-k="cv"></canvas>
     <div class="dx-fx" data-k="fx"></div>
     <div class="dx-ring" data-k="ring" hidden></div>
     <div class="dx-hand" data-k="hand" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h2v6h1V5h2v3h1V7h2v6l-2 2H6l-3-4V8h2v2h1z" fill="#fff" stroke="#000" stroke-width="1"/></svg></div>
@@ -177,7 +177,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
    <div class="dj-toast" data-k="toast" hidden></div>
   </div>`;
   root.querySelectorAll('[data-k]').forEach(e=>els[e.dataset.k]=e);
-  dice=[];measure();syncDice();
+  dice=[];R.init(els.cv);measure();syncDice();
   idleCur.x=W/2;idleCur.y=H/2;idleCur.tx=W/2;idleCur.ty=H/2;idleCur.target=null;
   root.addEventListener('click',onClick);
   els.list.addEventListener('click',onSide);
@@ -199,9 +199,9 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   if(!mounted)return;mounted=false;save();
   cancelAnimationFrame(raf);clearInterval(saveTimer);clearInterval(rateTimer);rolling.clear();
   removeEventListener('resize',measure);removeEventListener('keydown',onKey);
-  root.innerHTML='';els={};dice=[];
+  root.innerHTML='';els={};dice=[];R.reset();
  }
- function measure(){if(!els.table)return;const r=els.table.getBoundingClientRect();W=r.width||1;H=r.height||1;dice.forEach(d=>{d.px=d.x/100*W;d.py=d.y/100*H;place(d);});}
+ function measure(){if(!els.table)return;const r=els.table.getBoundingClientRect();W=r.width||1;H=r.height||1;dice.forEach(d=>{d.px=d.x/100*W;d.py=d.y/100*H;});R.resize();}
  // 放置モードの稼ぎを5秒ごとに測って、留守中の計算に使う
  function measureRate(){
   const k=0.3,on=s.idle&&S.lv(s,'idle');
@@ -216,16 +216,87 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   S.TYPES.forEach(t=>{
    const want=S.owned(s,t.id),have=dice.filter(d=>d.id===t.id),drop=have.length>0;
    for(let i=have.length;i<want;i++)addDie(t.id,drop);
-   for(let i=want;i<have.length;i++){have[i].el.remove();dice.splice(dice.indexOf(have[i]),1);}
+   for(let i=want;i<have.length;i++){moving.delete(have[i]);R.dirty(have[i]);dice.splice(dice.indexOf(have[i]),1);}
   });
  }
  function addDie(id,drop){
   const d={id,x:rnd(2,98),y:rnd(11,97),r:rnd(-25,25),face:1+Math.floor(Math.random()*6),busy:false,auto:false,vx:0,vy:0,z:0,vz:0,w:0};d.px=d.x/100*W;d.py=d.y/100*H;d.hx=d.x;d.hy=d.y;   // hx,hy：定位置（%）
-  const el=document.createElement('span');el.className='dx-die t-'+id+(drop?' drop':'');
-  el.innerHTML=pips(d.face);d.el=el;place(d);els.layer.appendChild(el);dice.push(d);
-  if(drop)setTimeout(()=>el.classList.remove('drop'),450);
+  if(drop)d.drop=performance.now();
+  dice.push(d);R.dirty(d);
  }
- function place(d,sc=1){d.el.style.transform=`translate3d(${d.px.toFixed(1)}px,${(d.py-d.z*0.35).toFixed(1)}px,0) rotate(${d.r.toFixed(1)}deg)${sc!==1?` scale(${sc.toFixed(3)})`:''}`;}
+ // ---- 描画：キャンバス1枚に描く（ダイスをHTMLの部品にしないので700個でも軽い） ----
+ // 止まっているダイスは別の絵（static）にまとめて描いておき、毎フレームは動いているダイスだけ描き足す
+ const R=(()=>{
+  let cv,ctx,rr0=0,shadow=null,dpr=1,sz=24,pad=6,sprites=new Map(),needDraw=true,chunks=[],cols=1,rows=1,CW=1,CH=1;
+  const STYLE={just:{fill:['#fbf9f3','#ece7da'],shade:'#c4bdae',pip:'#111'},bronze:{fill:['#f0a35a','#d9772a'],shade:'#9c5218',pip:'#3a1a00'},
+   silver:{fill:['#f8fafc','#aeb6c0'],shade:'#7a838e',pip:'#1e2630'},gold:{fill:['#fff2a8','#f2c230','#b88a10'],shade:'#8e6206',pip:'#4a3000',glow:'#ffd84a'},
+   emerald:{fill:['#9ff5c4','#1fa860'],shade:'#0f6e3c',pip:'#002a14',glow:'#3dffa0'},ruby:{fill:['#ffc8e0','#ff4f96'],shade:'#b8245f',pip:'#fff',glow:'#ff6fa8'},
+   diamond:{fill:['#f6feff','#7fe4ff'],shade:'#3fb0d4',pip:'#0b4f63',glow:'#8feaff',edge:'#0b4f63'}};
+  const PIP={1:[4],2:[2,6],3:[2,4,6],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+  function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+  function sprite(id,face){
+   const key=id+face;let c=sprites.get(key);if(c)return c;
+   const S2=Math.ceil((sz+pad*2)*dpr);c=document.createElement('canvas');c.width=c.height=S2;
+   const g=c.getContext('2d'),st2=STYLE[id]||STYLE.just;g.scale(dpr,dpr);
+   const x=pad,y=pad,r=sz*0.2;
+   if(st2.glow){g.shadowColor=st2.glow;g.shadowBlur=6;}
+   g.fillStyle='#111';rr(g,x-1,y-1,sz+2,sz+2,r+1);g.fill();g.shadowBlur=0;               // 縁
+   g.fillStyle=st2.shade;rr(g,x+1,y+1,sz-2,sz-2,r);g.fill();                              // 右下の影
+   const gr=g.createLinearGradient(x,y,x+sz,y+sz);st2.fill.forEach((f,i)=>gr.addColorStop(i/(st2.fill.length-1||1),f));
+   g.fillStyle=gr;rr(g,x+1,y+1,sz-4,sz-4,r*0.85);g.fill();
+   if(st2.edge){g.strokeStyle=st2.edge;g.lineWidth=1;rr(g,x+0.5,y+0.5,sz-1,sz-1,r);g.stroke();}
+   const cell=(sz-sz*0.26)/3,ps=cell*0.62,o=sz*0.13;g.fillStyle=st2.pip;
+   PIP[face].forEach(i=>{const cx=x+o+(i%3+0.5)*cell,cy=y+o+(Math.floor(i/3)+0.5)*cell;rr(g,cx-ps/2,cy-ps/2,ps,ps,ps*0.25);g.fill();});
+   sprites.set(key,c);return c;
+  }
+  function drawDie(c,d,sc,face,ox=0,oy=0){
+   const sp=sprite(d.id,face),full=sz+pad*2,a=d.r*Math.PI/180,cos=Math.cos(a)*sc*dpr,sin=Math.sin(a)*sc*dpr;
+   c.setTransform(cos,sin,-sin,cos,(d.px-ox)*dpr,(d.py-d.z*0.35-oy)*dpr);c.drawImage(sp,-full/2,-full/2,full,full);
+  }
+  function init(canvas){cv=canvas;ctx=cv.getContext('2d');}
+  // 止まっているダイスは区画（約160px角）ごとの絵にしておき、変化した区画だけ描き直す
+  function resize(){
+   if(!cv)return;
+   dpr=Math.min(window.devicePixelRatio||1,1.5);
+   sz=dieHalf()*2;sprites.clear();shadow=null;
+   cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width=W+'px';cv.style.height=H+'px';
+   cols=Math.max(1,Math.ceil(W/160));rows=Math.max(1,Math.ceil(H/160));CW=W/cols;CH=H/rows;chunks=[];
+   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const k=document.createElement('canvas');k.width=Math.ceil(CW*dpr)+1;k.height=Math.ceil(CH*dpr)+1;chunks.push({x0:c*CW,y0:r*CH,c:k,g:k.getContext('2d'),dirty:true});}
+   needDraw=true;
+  }
+  function markAt(px,py){
+   const m=sz*0.8+2,c0=Math.max(0,Math.floor((px-m)/CW)),c1=Math.min(cols-1,Math.floor((px+m)/CW)),r0=Math.max(0,Math.floor((py-m)/CH)),r1=Math.min(rows-1,Math.floor((py+m)/CH));
+   for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)chunks[r*cols+c].dirty=true;
+   needDraw=true;
+  }
+  function dirty(d){if(!chunks.length)return;if(d)markAt(d.px,d.py);else{chunks.forEach(k=>k.dirty=true);needDraw=true;}}
+  function redrawChunk(k){
+   const g=k.g,m=sz*0.8+2;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,k.c.width,k.c.height);
+   for(const d of dice){
+    if(moving.has(d)||d.drop)continue;
+    if(d.px+m<k.x0||d.px-m>k.x0+CW||d.py+m<k.y0||d.py-m>k.y0+CH)continue;
+    drawDie(g,d,1,d.face,k.x0,k.y0);
+   }
+   k.dirty=false;
+  }
+  function draw(now){
+   if(!cv)return;
+   let anim=false;for(const d of dice)if(d.drop){if(now-d.drop>450){d.drop=0;markAt(d.px,d.py);}else anim=true;}
+   // 1フレームに描き直す区画は8つまで（残りは次のフレーム）。動き出したダイスは上に描くので見た目は変わらない
+   let any=false,budget=8;for(let i=0;i<chunks.length&&budget>0;i++){const k=chunks[(rr0+i)%chunks.length];if(k.dirty){redrawChunk(k);any=true;budget--;}}
+   rr0=(rr0+1)%Math.max(1,chunks.length);if(chunks.some(k=>k.dirty))needDraw=true;
+   if(!any&&!needDraw&&!moving.size&&!anim)return;
+   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
+   for(const k of chunks)ctx.drawImage(k.c,Math.round(k.x0*dpr),Math.round(k.y0*dpr));
+   if(!shadow){shadow=document.createElement('canvas');shadow.width=Math.ceil(sz*dpr);shadow.height=Math.ceil(sz*0.64*dpr);const g=shadow.getContext('2d');g.fillStyle='rgba(0,0,0,.28)';g.beginPath();g.ellipse(shadow.width/2,shadow.height/2,shadow.width/2,shadow.height/2,0,0,Math.PI*2);g.fill();}
+   ctx.setTransform(1,0,0,1,0,0);
+   for(const d of moving)if(d.z>0.5)ctx.drawImage(shadow,(d.px+d.z*0.08-sz/2)*dpr,(d.py+4-sz*0.32)*dpr);
+   for(const d of dice)if(d.drop){const p=Math.min(1,(now-d.drop)/450);ctx.globalAlpha=p;drawDie(ctx,d,1+(1-p)*1.4,d.face);ctx.globalAlpha=1;}
+   for(const d of moving)drawDie(ctx,d,1+d.z/160,d.shownFace||d.face);
+   needDraw=!!moving.size||anim;
+  }
+  return {init,resize,draw,dirty,reset:()=>{cv=ctx=null;chunks=[];sprites.clear();}};
+ })();
  let lastPtr=null;
  function onPointer(e){
   if(e.target.closest&&e.target.closest('.dx-tree,.dx-hud'))return;
@@ -266,7 +337,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   const v=(rnd(28,55)+Math.min(35,sp*30))*mob*k;   // その場の周りで転がる程度（ダイス1〜2個分）
   d.vx=ax/al*v;d.vy=ay/al*v;d.vz=rnd(200,250)*mob*k;d.z=0.01;d.w=(Math.random()<0.5?-1:1)*rnd(520,980)*k;
   d.result=S.rollFace(s);d.flip=0;d.t0=performance.now();
-  d.el.classList.add('air');moving.add(d);
+  if(!moving.has(d))R.dirty(d);moving.add(d);
  }
  function homePull(d){
   const dx=(d.hx-d.x)/100*W,dy=(d.hy-d.y)/100*H,dist=Math.hypot(dx,dy)||1,w=Math.min(1.6,dist/(dieHalf()*3));
@@ -281,14 +352,13 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
  function pushRest(o,nx,ny,v){            // 止まっているダイスを押す
   if(o.busy&&!o.noRoll)return;
   o.vx+=nx*v;o.vy+=ny*v;o.noRoll=true;o.busy=false;o.t0=o.t0&&moving.has(o)?o.t0:performance.now();
-  if(!o.w)o.w=(Math.random()<0.5?-1:1)*v*1.5;moving.add(o);
+  if(!o.w)o.w=(Math.random()<0.5?-1:1)*v*1.5;if(!moving.has(o))R.dirty(o);moving.add(o);
  }
  let grid=new Map();
  function physStep(dt,now){
   if(!moving.size)return;
   const k=scaleK(),G=1500*k*k,FR=1700*k,half=dieHalf(),minD=half*1.8,top=H*0.11;
   for(const d of moving){
-   if(!d.el.isConnected){moving.delete(d);continue;}
    // 高さ：重力で落ちてきて、テーブルに当たると跳ねる
    if(d.z>0||d.vz>0){
     d.vz-=G*dt;d.z+=d.vz*dt;
@@ -313,25 +383,25 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
    // 回転：空中では勢いよく、床では速さに合わせて弱まる
    d.r+=d.w*dt;if(d.z===0){d.w*=Math.max(0,1-5*dt);const lim=sp*2.2;if(Math.abs(d.w)>lim)d.w=Math.sign(d.w)*lim;}
    // 跳ねている間は出目がパラパラ変わる
-   if(!d.noRoll){if((d.z>0||sp>70*k)&&now-d.flip>55){d.flip=now;d.el.innerHTML=pips(1+Math.floor(Math.random()*6));}
-    else if(d.z===0&&sp<=70*k&&d.shown!==d.result){d.shown=d.result;d.el.innerHTML=pips(d.result);}}
+   if(!d.noRoll){if((d.z>0||sp>70*k)&&now-d.flip>55){d.flip=now;d.shownFace=1+Math.floor(Math.random()*6);}
+    else if(d.z===0&&sp<=70*k)d.shownFace=d.result;}
    d.x=d.px/W*100;d.y=d.py/H*100;
-   place(d,1+d.z/160);
    // 止まったら精算
    if((d.z===0&&d.vz===0&&sp<18*k)||now-d.t0>4000){
     moving.delete(d);d.vx=d.vy=d.vz=d.w=0;d.z=0;d.shown=0;
-    if(d.noRoll){d.noRoll=false;d.busy=false;d.el.classList.remove('air');place(d);}
+    if(d.noRoll){d.noRoll=false;d.busy=false;d.shownFace=0;R.dirty(d);}
     else land(d);
    }
   }
   // ダイス同士の衝突（低いところにいるダイスだけ。近くのマスだけ調べる）
-  const cell=minD;grid.clear();
-  for(const d of dice){const key=Math.floor(d.px/cell)+','+Math.floor(d.py/cell);let a=grid.get(key);if(!a)grid.set(key,a=[]);a.push(d);}
+  const cell=minD;if(grid.size>4000)grid.clear();
+  for(const a of grid.values())a.length=0;
+  for(const d of dice){const key=Math.floor(d.px/cell)*8192+Math.floor(d.py/cell);let a=grid.get(key);if(!a)grid.set(key,a=[]);a.push(d);}
   for(const d of moving){
    if(d.z>10)continue;
    const cx=Math.floor(d.px/cell),cy=Math.floor(d.py/cell);
    for(let gx=cx-1;gx<=cx+1;gx++)for(let gy=cy-1;gy<=cy+1;gy++){
-    const a=grid.get(gx+','+gy);if(!a)continue;
+    const a=grid.get(gx*8192+gy);if(!a||!a.length)continue;
     for(const o of a){
      if(o===d||o.z>10)continue;
      let dx=o.px-d.px,dy=o.py-d.py,dist=Math.hypot(dx,dy);
@@ -346,17 +416,17 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
      }else{
       const vn=d.vx*nx+d.vy*ny;
       if(vn>25*k){pushRest(o,nx,ny,vn*0.3);d.vx-=nx*vn*0.5;d.vy-=ny*vn*0.5;if(vn>110*k)Snd.clack(Math.min(0.7,vn/(600*k)),o);}
+      if(!moving.has(o))R.dirty(o);
       o.px+=nx*ov*0.6;o.py+=ny*ov*0.6;d.px-=nx*ov*0.4;d.py-=ny*ov*0.4;
-      o.x=o.px/W*100;o.y=o.py/H*100;if(!moving.has(o))place(o);
+      o.x=o.px/W*100;o.y=o.py/H*100;if(!moving.has(o))R.dirty(o);
      }
     }
    }
   }
  }
  function land(d){
-  if(!mounted||!d.el.isConnected)return;
-  d.el.classList.remove('air');place(d);
-  const r=S.settle(s,d.id,d.result);d.face=r.face;d.busy=false;d.el.innerHTML=pips(r.face);
+  if(!mounted||!dice.includes(d))return;
+  const r=S.settle(s,d.id,d.result);d.face=r.face;d.busy=false;d.shownFace=0;R.dirty(d);
   if(d.auto){autoMoney+=r.money;autoDm+=r.dm;IW.sound.coin(1,0.35);}
   else combo(r.money);
   pop(d,r);
@@ -421,13 +491,14 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
    els.hand.hidden=false;els.hand.style.left=c.x+'px';els.hand.style.top=c.y+'px';
    els.hand.style.setProperty('--rad',S.areaRadius(s)*2+'px');
   }else els.hand.hidden=true;
-  physStep(Math.min(0.033,dt),t);render();raf=requestAnimationFrame(frame);
+  physStep(Math.min(0.033,dt),t);R.draw(t);render();raf=requestAnimationFrame(frame);
  }
  let sideClock=0;
+ const setText=(el,t)=>{if(el._t!==t){el._t=t;el.textContent=t;}};
  function render(force){
   if(!mounted)return;
-  els.money.textContent='$'+F(s.money);
-  els.dm.hidden=!s.dmOn;els.dm.textContent='◆ '+F(s.dm)+' DM';
+  setText(els.money,'$'+F(s.money));
+  els.dm.hidden=!s.dmOn;setText(els.dm,'◆ '+F(s.dm)+' DM');
   els.rate.textContent=s.idle&&s.autoRate?`放置 毎秒 約$${F(s.autoRate)}`:'';
   els.stars.textContent=s.stars?'★'+s.stars:'';
   els.hint.hidden=s.rolls>8;
