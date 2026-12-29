@@ -6,7 +6,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* スマホ：ダブルタップ拡大・長押しのコピーメニュー・文字選択を止める */
 html{touch-action:manipulation;-webkit-text-size-adjust:100%}
 body{-webkit-tap-highlight-color:transparent}
-button,a,.iw-game,.iw-game *{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body,body *{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .iw-game .dx-table,.iw-game .dx-table *{touch-action:none}
 [hidden]{display:none!important}
 
