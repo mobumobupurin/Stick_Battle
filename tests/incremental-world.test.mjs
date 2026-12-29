@@ -142,7 +142,7 @@ test('INCREMENTAL WORLD blocks double-tap zoom and the copy menu on phones',()=>
  const page=read('incremental/index.html'),css=read('incremental/iw.css');
  assert.match(page,/user-scalable=no/);
  assert.match(page,/'touchend'[\s\S]*passive:false/);
- assert.match(page,/contextmenu/);assert.match(page,/selectstart/);
+ assert.match(page,/contextmenu/);assert.match(css,/body,body \*\{[^}]*user-select:none/);assert.match(page,/selectstart/);
  assert.match(css,/-webkit-touch-callout:none/);assert.match(css,/touch-action:manipulation/);
  assert.match(read('incremental/dice.js'),/'touchstart',e=>\{if\(!e\.target\.closest\('button:not\(\.dx-die\),\.dx-tree'\)\)e\.preventDefault\(\);\},\{passive:false\}/);
 });
