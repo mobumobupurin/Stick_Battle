@@ -104,9 +104,14 @@ test('INCRE DICE: dark matter, skill tree, unlocking dice and capacity',()=>{
  assert.equal(D.buy(s,'bronze'),0,'locked');assert.equal(D.buySkill(s,'unlock_silver'),false,'in order');
  assert.equal(D.buySkill(s,'unlock_bronze'),true);s.money=150;assert.equal(D.buy(s,'bronze'),1);
  assert.equal(D.cap(s,'just'),50);s.money=1e30;assert.equal(D.buy(s,'just','max'),49);assert.equal(D.buy(s,'just'),0);
- for(let i=0;i<5;i++)assert.equal(D.buySkill(s,'cap_just'),true);
- assert.equal(D.cap(s,'just'),100);assert.equal(D.buy(s,'just','max'),50);
- for(let i=0;i<5;i++)D.buySkill(s,'dm_just');assert.equal(D.dmPerRoll(s,'just'),6,'max +5 DM per roll');
+ assert.equal(D.buySkill(s,'cap_just'),false,'capacity is bought with money now');
+ const c0=D.capCost(s,'just');assert.equal(c0,Math.round(D.price(D.TYPES[0],50)*5));
+ for(let i=0;i<15;i++)assert.equal(D.buyCap(s,'just'),true);
+ assert.equal(D.cap(s,'just'),200);assert.equal(D.buyCap(s,'just'),false);assert.equal(D.buy(s,'just','max'),150);
+ const dm0=D.dmPerRoll(s,'just');assert.equal(D.buyDmb(s),true);assert.equal(D.dmPerRoll(s,'just'),dm0*1.25);
+ s.mup.just=9;const m9=D.mupCost(s,'just');s.mup.just=10;assert.equal(D.mupCost(s,'just'),Math.round(50*1.6**10*3));assert.ok(m9<D.mupCost(s,'just'));
+ s.mup.just=50;assert.equal(D.mupCost(s,'just'),Infinity);
+ for(let i=0;i<5;i++)D.buySkill(s,'dm_just');assert.equal(D.dmPerRoll(s,'just'),6*1.25,'max +5 DM per roll (×1.25 boost Lv1)');
 });
 
 test('INCRE DICE: area, money upgrades and roll skills',()=>{
@@ -133,7 +138,7 @@ test('INCRE DICE: idle offline earnings and prestige',()=>{
  assert.equal(p.money,0);assert.equal(p.dm,0);assert.equal(p.dmOn,false);assert.equal(D.totalDice(p),1);assert.deepEqual({...p.skills},{});
  assert.equal(p.stars,3);assert.equal(D.roll(p,'just',seq(0.99)).money,6*1.3);
  const n=D.normalize({v:3,owned:{just:500,bronze:9},skills:{cap_just:2,zzz:4,idle:1},idle:true,money:-1,area:999});
- assert.equal(n.owned.just,70);assert.equal(n.owned.bronze,undefined,'bronze not unlocked');assert.equal(n.skills.zzz,undefined);
+ assert.equal(n.owned.just,70,'old cap skill Lv2 becomes +20 capacity');assert.equal(n.capx.just,2);assert.equal(n.owned.bronze,undefined,'bronze not unlocked');assert.equal(n.skills.zzz,undefined);
  assert.equal(n.money,0);assert.equal(n.area,50);
  assert.equal(D.normalize({v:2,money:5}).money,0,'old format starts fresh');
 });
