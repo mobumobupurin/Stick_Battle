@@ -16,7 +16,7 @@ const DiceSim=(()=>{
  ];
  const T=Object.fromEntries(TYPES.map(t=>[t.id,t]));
  const tier=id=>TYPES.findIndex(t=>t.id===id);
- const CAP_START=50,CAP_STEP=10,CAP_LEVELS=5,INCOME_MAX=10,AREA_MAX=50,DM_UNLOCK=1000;
+ const CAP_START=50,CAP_STEP=10,CAP_MAX=200,INCOME_MAX=50,AREA_MAX=50,DM_UNLOCK=1000,DMB_MAX=40;
 
  // ---- スキルツリー（DMで強化） x,y は画面上の位置 ----
  const SKILLS=[
@@ -32,12 +32,11 @@ const DiceSim=(()=>{
  TYPES.forEach((t,i)=>{
   if(i>0)SKILLS.push({id:'unlock_'+t.id,x:i,y:0,dice:t.id,name:t.name+'解放',desc:`${t.name}を買えるようになる。出目1あたり$${t.base.toLocaleString('ja-JP')}（強化前）。`,max:1,base:t.unlock,g:1,req:[i===1?'overall':'unlock_'+TYPES[i-1].id]});
   const need=i?['unlock_'+t.id]:['overall'];
-  SKILLS.push({id:'cap_'+t.id,x:i,y:1,dice:t.id,mini:'cap',name:t.name+' 上限',desc:`${t.name}の購入上限が+${CAP_STEP}個ずつ増える（最大100個）。`,max:CAP_LEVELS,base:Math.max(20,t.unlock*0.6),g:2,req:need});
-  SKILLS.push({id:'dm_'+t.id,x:i,y:2,dice:t.id,mini:'dm',name:t.name+' DM',desc:`${t.name}を振るたびにもらえるDMが+1ずつ増える（最大+5）。`,max:5,base:t.dm,g:2.5,req:need});
+  SKILLS.push({id:'dm_'+t.id,x:i,y:1,dice:t.id,mini:'dm',name:t.name+' DM',desc:`${t.name}を振るたびにもらえるDMが+1ずつ増える（最大+5）。`,max:5,base:t.dm,g:2.5,req:need});
  });
  const SK=Object.fromEntries(SKILLS.map(n=>[n.id,n]));
 
- function fresh(){return {v:3,money:0,dm:0,dmOn:false,owned:{just:1},unlocked:['just'],mup:{},area:0,skills:{},idle:false,stars:0,
+ function fresh(){return {v:3,money:0,dm:0,dmOn:false,owned:{just:1},unlocked:['just'],mup:{},capx:{},dmb:0,area:0,skills:{},idle:false,stars:0,
   allTime:0,run:0,allDm:0,rolls:0,best:0,faces:[0,0,0,0,0,0],autoRate:0,autoDmRate:0,saved:Date.now()};}
  const num=v=>Number(v)>=0&&isFinite(v)?Number(v):0;
  function normalize(d){
@@ -45,10 +44,13 @@ const DiceSim=(()=>{
   const s=Object.assign(f,d);
   for(const k of ['money','dm','stars','allTime','run','allDm','rolls','best','autoRate','autoDmRate'])s[k]=num(s[k]);
   s.dmOn=!!s.dmOn;s.idle=!!s.idle;
+  // 旧版の「上限」スキル（DM）は、お金で買う上限拡張に同じ数だけ引き継ぐ
+  const oldCap={};TYPES.forEach(t=>{const v=Math.floor(num((d.skills||{})['cap_'+t.id]));if(v)oldCap[t.id]=v;});
   const sk={};SKILLS.forEach(n=>{const v=Math.min(n.max,Math.floor(num((d.skills||{})[n.id])));if(v)sk[n.id]=v;});s.skills=sk;
   s.unlocked=TYPES.filter((t,i)=>i===0||sk['unlock_'+t.id]).map(t=>t.id);
+  const cx={};TYPES.forEach(t=>{const v=Math.min((CAP_MAX-CAP_START)/CAP_STEP,Math.floor(num((d.capx||{})[t.id]))||oldCap[t.id]||0);if(v)cx[t.id]=v;});s.capx=cx;
   const o={},m={};s.unlocked.forEach(id=>{o[id]=Math.min(cap(s,id),Math.floor(num((d.owned||{})[id])));m[id]=Math.min(INCOME_MAX,Math.floor(num((d.mup||{})[id])));});
-  if(!o.just)o.just=1;s.owned=o;s.mup=m;
+  if(!o.just)o.just=1;s.owned=o;s.mup=m;s.dmb=Math.min(DMB_MAX,Math.floor(num(s.dmb)));
   s.area=Math.min(AREA_MAX,Math.floor(num(s.area)));
   s.faces=Array.from({length:6},(_,i)=>Math.floor(num((d.faces||[])[i])));
   if(!sk.idle)s.idle=false;
@@ -57,7 +59,7 @@ const DiceSim=(()=>{
  const lv=(s,id)=>s.skills[id]|0;
  const owned=(s,id)=>s.owned[id]|0;
  const totalDice=s=>TYPES.reduce((a,t)=>a+owned(s,t.id),0);
- const cap=(s,id)=>CAP_START+CAP_STEP*lv(s,'cap_'+id);
+ const cap=(s,id)=>CAP_START+CAP_STEP*(s.capx[id]|0);
 
  // ---- お金 ----
  function price(t,n,qty=1){return Math.round(t.price*Math.pow(t.r,n)*(Math.pow(t.r,qty)-1)/(t.r-1));}
@@ -70,7 +72,14 @@ const DiceSim=(()=>{
   s.money-=c;s.owned[id]=n+qty;return qty;
  }
  function unlockDM(s){if(s.dmOn||s.money<DM_UNLOCK)return false;s.money-=DM_UNLOCK;s.dmOn=true;return true;}
- const mupCost=(s,id)=>{const t=T[id],l=s.mup[id]|0;return t&&s.unlocked.includes(id)&&l<INCOME_MAX?Math.round(t.upg.base*Math.pow(t.upg.r,l)):Infinity;};
+ // Lv10までは原案どおりの値段。そこから先は1Lvごとにさらに3倍ずつ高くなる
+ const mupCost=(s,id)=>{const t=T[id],l=s.mup[id]|0;return t&&s.unlocked.includes(id)&&l<INCOME_MAX?Math.round(t.upg.base*Math.pow(t.upg.r,l)*Math.pow(3,Math.max(0,l-9))):Infinity;};
+ // 購入上限の拡張（お金）：+10個ずつ、最大200個。値段は「上限ちょうどの1個の値段」の5倍
+ const capCost=(s,id)=>{const t=T[id];return t&&s.unlocked.includes(id)&&cap(s,id)<CAP_MAX?Math.round(price(t,cap(s,id))*5):Infinity;};
+ function buyCap(s,id){const c=capCost(s,id);if(c>s.money)return false;s.money-=c;s.capx[id]=(s.capx[id]|0)+1;return true;}
+ // ダークマター増幅（お金）：1回のDMが×1.25ずつ。お金を稼ぐほどDMも増える
+ const dmbCost=s=>s.dmOn&&s.dmb<DMB_MAX?Math.round(2000*Math.pow(3.5,s.dmb)):Infinity;
+ function buyDmb(s){const c=dmbCost(s);if(c>s.money)return false;s.money-=c;s.dmb++;return true;}
  function buyMup(s,id){const c=mupCost(s,id);if(c>s.money)return false;s.money-=c;s.mup[id]=(s.mup[id]|0)+1;return true;}
  const areaCost=s=>lv(s,'area')&&s.area<AREA_MAX?Math.ceil(100*Math.pow(1.3,s.area)):Infinity;
  function buyArea(s){const c=areaCost(s);if(c>s.money)return false;s.money-=c;s.area++;return true;}
@@ -90,7 +99,7 @@ const DiceSim=(()=>{
  const incomeMult=(s,id,face)=>T[id].base*Math.pow(1.4,s.mup[id]|0)*(1+0.5*lv(s,'face'+face))*(1+0.25*lv(s,'overall'))*(1+0.1*lv(s,'income'))*starMult(s);
  const payout=(s,id,face)=>face*incomeMult(s,id,face);
  // DM：上位のダイスほど多い（ジャスト1、ブロンズ2…ダイヤ7）＋スキルで最大+5
- const dmPerRoll=(s,id)=>s.dmOn?(1+tier(id)+lv(s,'dm_'+id))*starMult(s):0;
+ const dmPerRoll=(s,id)=>s.dmOn?(1+tier(id)+lv(s,'dm_'+id))*Math.pow(1.25,s.dmb)*starMult(s):0;
  const nextDice=s=>TYPES.find(t=>!s.unlocked.includes(t.id))||null;
  // 次のダイスが、いま持っている一番強いダイスの何倍稼ぐか（出目1あたりで比較）
  function nextBoost(s){const n=nextDice(s);if(!n)return 0;const best=Math.max(...s.unlocked.map(id=>incomeMult(s,id,1)));return incomeMult(s,n.id,1)/best;}
@@ -134,7 +143,7 @@ const DiceSim=(()=>{
   const money=s.autoRate*sec*OFFLINE_RATE,dm=s.autoDmRate*sec*OFFLINE_RATE;
   gain(s,money,dm);return {sec,money,dm};
  }
- return {TYPES,SKILLS,SK,CAP_START,CAP_STEP,INCOME_MAX,AREA_MAX,DM_UNLOCK,fresh,normalize,lv,owned,totalDice,cap,price,maxBuy,buy,unlockDM,mupCost,buyMup,areaCost,buyArea,
+ return {TYPES,SKILLS,SK,CAP_START,CAP_STEP,CAP_MAX,INCOME_MAX,AREA_MAX,DM_UNLOCK,DMB_MAX,fresh,normalize,lv,owned,totalDice,cap,price,maxBuy,buy,unlockDM,mupCost,buyMup,capCost,buyCap,dmbCost,buyDmb,areaCost,buyArea,
   skillCost,skillOpen,buySkill,incomeMult,payout,dmPerRoll,landTime,rerollChance,highChance,areaRadius,rollFace,gain,roll,settle,tier,nextDice,nextBoost,avgFaceIncome,tableValue,starsFor,starGain,prestige,offline};
 })();
 if(typeof module!=='undefined')module.exports=DiceSim;
@@ -161,7 +170,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
    <div class="dx-table" data-k="table">
     <div class="dx-hud"><button class="dx-back" data-act="back">‹ WORLD</button><span class="dx-name">INCRE DICE</span><button class="dx-idle" data-act="idle" data-k="idleBtn" hidden></button><button class="dx-snd" data-act="snd" data-k="snd" title="音のON/OFF"></button></div>
     <div class="dx-money"><span data-k="money">$0</span><b data-k="dm" hidden></b><small data-k="rate"></small><em data-k="stars"></em></div>
-    <canvas class="dx-canvas" data-k="cv"></canvas>
+    <canvas class="dx-canvas" data-k="cvS"></canvas><canvas class="dx-canvas" data-k="cv"></canvas>
     <div class="dx-fx" data-k="fx"></div>
     <div class="dx-ring" data-k="ring" hidden></div>
     <div class="dx-hand" data-k="hand" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h2v6h1V5h2v3h1V7h2v6l-2 2H6l-3-4V8h2v2h1z" fill="#fff" stroke="#000" stroke-width="1"/></svg></div>
@@ -177,7 +186,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
    <div class="dj-toast" data-k="toast" hidden></div>
   </div>`;
   root.querySelectorAll('[data-k]').forEach(e=>els[e.dataset.k]=e);
-  dice=[];R.init(els.cv);measure();syncDice();
+  dice=[];R.init(els.cvS,els.cv);measure();syncDice();
   idleCur.x=W/2;idleCur.y=H/2;idleCur.tx=W/2;idleCur.ty=H/2;idleCur.target=null;
   root.addEventListener('click',onClick);
   els.list.addEventListener('click',onSide);
@@ -218,6 +227,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
    for(let i=have.length;i<want;i++)addDie(t.id,drop);
    for(let i=want;i<have.length;i++){moving.delete(have[i]);R.dirty(have[i]);dice.splice(dice.indexOf(have[i]),1);}
   });
+  R.fit();   // 数に合わせてダイスの大きさを変える
  }
  function addDie(id,drop){
   const d={id,x:rnd(2,98),y:rnd(11,97),r:rnd(-25,25),face:1+Math.floor(Math.random()*6),busy:false,auto:false,vx:0,vy:0,z:0,vz:0,w:0};d.px=d.x/100*W;d.py=d.y/100*H;d.hx=d.x;d.hy=d.y;   // hx,hy：定位置（%）
@@ -227,7 +237,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
  // ---- 描画：キャンバス1枚に描く（ダイスをHTMLの部品にしないので700個でも軽い） ----
  // 止まっているダイスは別の絵（static）にまとめて描いておき、毎フレームは動いているダイスだけ描き足す
  const R=(()=>{
-  let cv,ctx,rr0=0,shadow=null,dpr=1,sz=24,pad=6,sprites=new Map(),needDraw=true,chunks=[],cols=1,rows=1,CW=1,CH=1;
+  let cv,ctx,cvS,ctxS,shadow=null,dpr=1,sz=24,pad=6,sprites=new Map(),needDraw=true;
   const STYLE={just:{fill:['#fbf9f3','#ece7da'],shade:'#c4bdae',pip:'#111'},bronze:{fill:['#f0a35a','#d9772a'],shade:'#9c5218',pip:'#3a1a00'},
    silver:{fill:['#f8fafc','#aeb6c0'],shade:'#7a838e',pip:'#1e2630'},gold:{fill:['#fff2a8','#f2c230','#b88a10'],shade:'#8e6206',pip:'#4a3000',glow:'#ffd84a'},
    emerald:{fill:['#9ff5c4','#1fa860'],shade:'#0f6e3c',pip:'#002a14',glow:'#3dffa0'},ruby:{fill:['#ffc8e0','#ff4f96'],shade:'#b8245f',pip:'#fff',glow:'#ff6fa8'},
@@ -253,49 +263,59 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
    const sp=sprite(d.id,face),full=sz+pad*2,a=d.r*Math.PI/180,cos=Math.cos(a)*sc*dpr,sin=Math.sin(a)*sc*dpr;
    c.setTransform(cos,sin,-sin,cos,(d.px-ox)*dpr,(d.py-d.z*0.35-oy)*dpr);c.drawImage(sp,-full/2,-full/2,full,full);
   }
-  function init(canvas){cv=canvas;ctx=cv.getContext('2d');}
-  // 止まっているダイスは区画（約160px角）ごとの絵にしておき、変化した区画だけ描き直す
+  function init(staticCanvas,canvas){cvS=staticCanvas;ctxS=cvS.getContext('2d');cv=canvas;ctx=cv.getContext('2d');}
+  // 2枚重ね：下（cvS）は止まっているダイス。変わったダイスのまわりの小さい四角だけ書き換える（数個ぶん描くだけ）
+  //          上（cv）は転がっているダイスだけ。毎フレーム消して描く
+  let rects=[],full=true,seq=0;
   function resize(){
    if(!cv)return;
-   dpr=Math.min(window.devicePixelRatio||1,1.5);
+   dpr=Math.min(window.devicePixelRatio||1,dice.length>800?1.25:1.5);
    sz=dieHalf()*2;sprites.clear();shadow=null;
-   cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width=W+'px';cv.style.height=H+'px';
-   cols=Math.max(1,Math.ceil(W/160));rows=Math.max(1,Math.ceil(H/160));CW=W/cols;CH=H/rows;chunks=[];
-   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const k=document.createElement('canvas');k.width=Math.ceil(CW*dpr)+1;k.height=Math.ceil(CH*dpr)+1;chunks.push({x0:c*CW,y0:r*CH,c:k,g:k.getContext('2d'),dirty:true});}
-   needDraw=true;
+   for(const c of [cv,cvS]){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);c.style.width=W+'px';c.style.height=H+'px';}
+   full=true;rects=[];needDraw=true;
   }
-  function markAt(px,py){
-   const m=sz*0.8+2,c0=Math.max(0,Math.floor((px-m)/CW)),c1=Math.min(cols-1,Math.floor((px+m)/CW)),r0=Math.max(0,Math.floor((py-m)/CH)),r1=Math.min(rows-1,Math.floor((py+m)/CH));
-   for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)chunks[r*cols+c].dirty=true;
-   needDraw=true;
+  function dirty(d){
+   if(!cv)return;
+   if(!d){full=true;return;}
+   if(d.idx==null)d.idx=seq++;
+   const m=sz*0.75+2;rects.push([d.px-m,d.py-m,d.px+m,d.py+m]);
   }
-  function dirty(d){if(!chunks.length)return;if(d)markAt(d.px,d.py);else{chunks.forEach(k=>k.dirty=true);needDraw=true;}}
-  function redrawChunk(k){
-   const g=k.g,m=sz*0.8+2;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,k.c.width,k.c.height);
-   for(const d of dice){
-    if(moving.has(d)||d.drop)continue;
-    if(d.px+m<k.x0||d.px-m>k.x0+CW||d.py+m<k.y0||d.py-m>k.y0+CH)continue;
-    drawDie(g,d,1,d.face,k.x0,k.y0);
+  const bucket=new Map();let BC=32;
+  function buildBuckets(){
+   BC=Math.max(16,sz*2);for(const a of bucket.values())a.length=0;
+   for(const d of dice){if(moving.has(d)||d.drop)continue;if(d.idx==null)d.idx=seq++;const k=Math.floor(d.px/BC)*8192+Math.floor(d.py/BC);let a=bucket.get(k);if(!a)bucket.set(k,a=[]);a.push(d);}
+  }
+  function redrawRect(r){
+   const m=sz*0.75+2,g=ctxS,x0=Math.floor(r[0]*dpr),y0=Math.floor(r[1]*dpr),x1=Math.ceil(r[2]*dpr),y1=Math.ceil(r[3]*dpr);
+   g.save();g.setTransform(1,0,0,1,0,0);g.beginPath();g.rect(x0,y0,x1-x0,y1-y0);g.clip();g.clearRect(x0,y0,x1-x0,y1-y0);
+   const list=[];
+   for(let gx=Math.floor((r[0]-m)/BC);gx<=Math.floor((r[2]+m)/BC);gx++)for(let gy=Math.floor((r[1]-m)/BC);gy<=Math.floor((r[3]+m)/BC);gy++){
+    const a=bucket.get(gx*8192+gy);if(!a)continue;
+    for(const d of a)if(d.px+m>r[0]&&d.px-m<r[2]&&d.py+m>r[1]&&d.py-m<r[3])list.push(d);
    }
-   k.dirty=false;
+   list.sort((p,q)=>p.idx-q.idx);for(const d of list)drawDie(g,d,1,d.face);
+   g.restore();
   }
   function draw(now){
    if(!cv)return;
-   let anim=false;for(const d of dice)if(d.drop){if(now-d.drop>450){d.drop=0;markAt(d.px,d.py);}else anim=true;}
-   // 1フレームに描き直す区画は8つまで（残りは次のフレーム）。動き出したダイスは上に描くので見た目は変わらない
-   let any=false,budget=8;for(let i=0;i<chunks.length&&budget>0;i++){const k=chunks[(rr0+i)%chunks.length];if(k.dirty){redrawChunk(k);any=true;budget--;}}
-   rr0=(rr0+1)%Math.max(1,chunks.length);if(chunks.some(k=>k.dirty))needDraw=true;
-   if(!any&&!needDraw&&!moving.size&&!anim)return;
+   let anim=false;for(const d of dice)if(d.drop){if(now-d.drop>450){d.drop=0;dirty(d);}else anim=true;}
+   if(rects.length>150)full=true;
+   if(full){
+    ctxS.setTransform(1,0,0,1,0,0);ctxS.clearRect(0,0,cvS.width,cvS.height);
+    dice.forEach(d=>{if(d.idx==null)d.idx=seq++;});
+    for(const d of [...dice].sort((p,q)=>p.idx-q.idx))if(!moving.has(d)&&!d.drop)drawDie(ctxS,d,1,d.face);
+    full=false;rects=[];
+   }else if(rects.length){buildBuckets();for(const r of rects)redrawRect(r);rects=[];}
+   if(!needDraw&&!moving.size&&!anim)return;
    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
-   for(const k of chunks)ctx.drawImage(k.c,Math.round(k.x0*dpr),Math.round(k.y0*dpr));
    if(!shadow){shadow=document.createElement('canvas');shadow.width=Math.ceil(sz*dpr);shadow.height=Math.ceil(sz*0.64*dpr);const g=shadow.getContext('2d');g.fillStyle='rgba(0,0,0,.28)';g.beginPath();g.ellipse(shadow.width/2,shadow.height/2,shadow.width/2,shadow.height/2,0,0,Math.PI*2);g.fill();}
-   ctx.setTransform(1,0,0,1,0,0);
    for(const d of moving)if(d.z>0.5)ctx.drawImage(shadow,(d.px+d.z*0.08-sz/2)*dpr,(d.py+4-sz*0.32)*dpr);
    for(const d of dice)if(d.drop){const p=Math.min(1,(now-d.drop)/450);ctx.globalAlpha=p;drawDie(ctx,d,1+(1-p)*1.4,d.face);ctx.globalAlpha=1;}
    for(const d of moving)drawDie(ctx,d,1+d.z/160,d.shownFace||d.face);
    needDraw=!!moving.size||anim;
   }
-  return {init,resize,draw,dirty,reset:()=>{cv=ctx=null;chunks=[];sprites.clear();}};
+  function fit(){if(cv&&Math.abs(dieHalf()*2-sz)>=0.5)resize();}
+  return {init,resize,draw,dirty,fit,reset:()=>{cv=ctx=cvS=ctxS=null;rects=[];sprites.clear();}};
  })();
  let lastPtr=null;
  function onPointer(e){
@@ -312,22 +332,34 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
  // extra：指の太さぶんの当たり判定（マウスは小さめ）
  function hitAround(x,y,auto,vx=0,vy=0,extra=0){
   const rad=S.areaRadius(s),reach=rad+dieHalf()+extra,now=performance.now();
-  for(const d of dice){
+  let quota=auto?AUTO_PER_FRAME:1e9;   // 放置は1フレームに振る数を制限（重くならないように）
+  const N=dice.length,off=auto?Math.floor(Math.random()*N):0;   // 放置は毎回ちがう位置から探す（種類がかたよらない）
+  for(let i=0;i<N;i++){const d=dice[(i+off)%N];
+   if(quota<=0)break;
    const dx=d.px-x,dy=d.py-y;
    if(dx*dx+dy*dy>reach*reach)continue;
-   if(!d.busy)startRoll(d,auto,vx,vy,dx,dy);
+   if(!d.busy){startRoll(d,auto,vx,vy,dx,dy);quota--;}
    else if(!auto&&moving.has(d)&&d.z<8&&now-(d.kickT||0)>110)kick(d,vx,vy,dx,dy,now);   // 転がっているダイスもなぞるとまた弾ける
   }
   if(rad&&!auto&&pointer){els.ring.hidden=false;els.ring.style.left=x+'px';els.ring.style.top=y+'px';els.ring.style.width=els.ring.style.height=rad*2+'px';}
  }
- const dieHalf=()=>(W<820?11:Math.min(15,Math.max(11,W*0.011)));
+ // ダイスの大きさ：数が増えるほど小さくなって、最後は画面いっぱいに並ぶ
+ const AUTO_PER_FRAME=4;
+ const dieHalf=()=>{const mx=W<820?11:Math.min(15,Math.max(11,W*0.011)),n=Math.max(1,dice.length);return Math.max(5.5,Math.min(mx,Math.sqrt(W*H*0.75/n)/2));};
  // ---- 物理演算（動いているダイスだけ計算） ----
  // 弾かれて滑り、空中で回転しながら跳ねる。壁で跳ね返り、ダイス同士はぶつかって弾き合う。
  // 止まっているダイスに当たると押しのける（押されただけのダイスは振ったことにならない＝noRoll）
  const moving=new Set(),rolling=moving;
  const scaleK=()=>700/S.landTime(s);           // 「ロール速度」スキルで全体の時間が縮む
+ // 同時に物理演算で転がすのは最大この数まで。超えた分はその場で出目が変わるだけの軽い転がり（お金は入る）
+ const MAX_MOVING=()=>W<820?60:90;
+ function quickRoll(d,auto){
+  d.busy=true;d.auto=auto;d.result=S.rollFace(s);
+  setTimeout(()=>{if(!mounted||!dice.includes(d))return;d.r+=rnd(-40,40);land(d);Snd.clack(0.3,d);},120+Math.random()*120);
+ }
  function startRoll(d,auto,vx=0,vy=0,ox=0,oy=0){
   if(d.busy||!mounted)return;
+  if(moving.size>=(auto?MAX_MOVING()*0.45:MAX_MOVING()))return quickRoll(d,auto);   // 放置は少なめ（手で振るダイスを優先）
   d.busy=true;d.auto=auto;d.noRoll=false;
   const sp=Math.hypot(vx,vy),ol=Math.hypot(ox,oy)||1;   // sp：カーソルの速さ px/ms
   // 向き：ランダム＋なぞった方向。定位置から離れているほど定位置の方へ戻りやすい（四隅に溜まらない）
@@ -465,10 +497,12 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
  }
  function toast(msg,ms){const t=els.toast;if(!t)return;t.textContent=msg;t.hidden=false;clearTimeout(t._h);t._h=setTimeout(()=>t.hidden=true,ms);}
  function onSide(e){
-  const b=e.target.closest('button[data-buy],button[data-dmunlock],button[data-mup],button[data-area],button[data-skill],button[data-prestige]');if(!b||b.disabled)return;
+  const b=e.target.closest('button[data-buy],button[data-cap],button[data-dmb],button[data-dmunlock],button[data-mup],button[data-area],button[data-skill],button[data-prestige]');if(!b||b.disabled)return;
   if(b.dataset.buy){if(S.buy(s,b.dataset.buy,buyQty)){syncDice();IW.sound.buy();}}
   else if(b.dataset.dmunlock){if(S.unlockDM(s)){IW.sound.fanfare();}if(s.dmOn)toast('ダークマター解放！ ダイスを振るとDMが貯まる。「スキル」タブでスキルツリーへ',4000);}
   else if(b.dataset.mup){if(S.buyMup(s,b.dataset.mup))IW.sound.buy();}
+  else if(b.dataset.cap){if(S.buyCap(s,b.dataset.cap))IW.sound.buy();}
+  else if(b.dataset.dmb){if(S.buyDmb(s))IW.sound.buy();}
   else if(b.dataset.area){if(S.buyArea(s))IW.sound.buy();}
   else if(b.dataset.skill){const id=b.dataset.skill;if(S.buySkill(s,id)){const n=S.SK[id];(id.startsWith('unlock_')||id==='area'||id==='idle'?IW.sound.fanfare:IW.sound.buy)();if(id.startsWith('unlock_'))celebrate(n.dice);else if(id==='idle')toast('放置モード解放！ 左上のボタンかIキーで切り替え',3500);else if(id==='area')toast('エリア解放！ カーソルのまわりもまとめて振れる',3000);}}
   else if(b.dataset.prestige){
@@ -520,7 +554,9 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   let h=S.TYPES.filter(t=>s.unlocked.includes(t.id)).map(t=>{
    const n=S.owned(s,t.id),c0=S.cap(s,t.id),full=n>=c0;
    const q=buyQty==='max'?Math.max(1,S.maxBuy(s,t.id)):Math.min(buyQty,Math.max(1,c0-n)),c=S.price(t,n,q);
-   return item(`data-buy="${t.id}"`,!full&&c<=s.money,mini(t.id),t.name+(q>1&&!full?` ×${q}`:''),`<small>出目1あたり $${F(S.incomeMult(s,t.id,1))}</small>`,`<em>${n}/${c0}</em>${full?'<span class="dx-c max">MAX</span>':`<span class="dx-c">$${F(c)}</span>`}`);
+   let capItem='';const cc=S.capCost(s,t.id);
+   if(n>=c0*0.8&&c0<S.CAP_MAX)capItem=item(`data-cap="${t.id}"`,cc<=s.money,'<span class="dx-ic">📦</span>',`${t.name}の上限 +${S.CAP_STEP}`,`<small>${c0}個 → ${c0+S.CAP_STEP}個（最大${S.CAP_MAX}個）</small>`,`<span class="dx-c">$${F(cc)}</span>`);
+   return item(`data-buy="${t.id}"`,!full&&c<=s.money,mini(t.id),t.name+(q>1&&!full?` ×${q}`:''),`<small>出目1あたり $${F(S.incomeMult(s,t.id,1))}</small>`,`<em>${n}/${c0}</em>${full?'<span class="dx-c max">MAX</span>':`<span class="dx-c">$${F(c)}</span>`}`)+capItem;
   }).join('');
   if(!s.dmOn)h+=item('data-dmunlock="1"',s.money>=S.DM_UNLOCK,'<span class="dx-ic dm">◆</span>','ダークマターを解放','<small>ダイスを振るとDMがもらえるようになり、スキルツリーが使える。</small>',`<span class="dx-c">$${F(S.DM_UNLOCK)}</span>`);
   else{const nx=S.nextDice(s);if(nx){const open=S.skillOpen(s,'unlock_'+nx.id),pct=Math.min(100,s.dm/nx.unlock*100),ok=open&&s.dm>=nx.unlock;
@@ -531,7 +567,10 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   return h;
  }
  function upHtml(){
-  let h=S.TYPES.filter(t=>s.unlocked.includes(t.id)).map(t=>{
+  let h='';
+  if(s.dmOn){const c=S.dmbCost(s),max=s.dmb>=S.DMB_MAX;
+   h+=item('data-dmb="1"',!max&&c<=s.money,'<span class="dx-ic dm">◆</span>',`ダークマター増幅　Lv${s.dmb}`,`<small>1回でもらえるDMが1.25倍ずつ増える。お金でDMを増やせる。</small><small class="dx-sub">×${F(Math.pow(1.25,s.dmb))}${max?'':' → ×'+F(Math.pow(1.25,s.dmb+1))}</small>`,max?'<span class="dx-c max">MAX</span>':`<span class="dx-c">$${F(c)}</span>`);}
+  h+=S.TYPES.filter(t=>s.unlocked.includes(t.id)).map(t=>{
    const l=s.mup[t.id]|0,c=S.mupCost(s,t.id),max=l>=S.INCOME_MAX;
    return item(`data-mup="${t.id}"`,!max&&c<=s.money,mini(t.id,6),`${t.en.replace(' Dice','')} Income　Lv${l}`,`<small>${t.name}の収入が1.4倍ずつ増える。</small><small class="dx-sub">×${F(Math.pow(1.4,l))}${max?'':' → ×'+F(Math.pow(1.4,l+1))}</small>`,max?'<span class="dx-c max">MAX</span>':`<span class="dx-c">$${F(c)}</span>`);
   }).join('');
