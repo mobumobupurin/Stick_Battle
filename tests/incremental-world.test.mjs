@@ -152,10 +152,10 @@ test('INCREMENTAL WORLD blocks double-tap zoom and the copy menu on phones',()=>
  assert.match(read('incremental/dice.js'),/'touchstart',e=>\{if\(!e\.target\.closest\('button:not\(\.dx-die\),\.dx-tree'\)\)e\.preventDefault\(\);\},\{passive:false\}/);
 });
 
-test('INCRE DICE has sound, physics and combo feedback',()=>{
+test('INCRE DICE has sound and physics (no combo display)',()=>{
  const core=read('incremental/core.js'),dice=read('incremental/dice.js');
  assert.match(core,/return \{wake,clack,coin,buy,fanfare,deny,toggle,state\}/);
  assert.match(core,/createDynamicsCompressor/);
- assert.match(dice,/function physStep\(/);assert.match(dice,/function kick\(/);assert.match(dice,/function combo\(/);
+ assert.match(dice,/function physStep\(/);assert.match(dice,/function kick\(/);assert.doesNotMatch(dice,/function combo\(/,'combo HIT display was removed');
  const D=loadDice();const s=D.fresh();assert.equal(D.settle(s,'just',4).money,4);assert.equal(D.settle(s,'just',9),null);
 });
