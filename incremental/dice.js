@@ -174,7 +174,6 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
     <div class="dx-fx" data-k="fx"></div>
     <div class="dx-ring" data-k="ring" hidden></div>
     <div class="dx-hand" data-k="hand" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h2v6h1V5h2v3h1V7h2v6l-2 2H6l-3-4V8h2v2h1z" fill="#fff" stroke="#000" stroke-width="1"/></svg></div>
-    <div class="dx-combo" data-k="combo" hidden></div>
     <div class="dx-hint" data-k="hint">ダイスにカーソルを重ねて振ろう（スマホはなぞる）</div>
     <div class="dx-tree" data-k="tree" hidden></div>
    </div>
@@ -459,20 +458,9 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
  function land(d){
   if(!mounted||!dice.includes(d))return;
   const r=S.settle(s,d.id,d.result);d.face=r.face;d.busy=false;d.shownFace=0;R.dirty(d);
-  if(d.auto){autoMoney+=r.money;autoDm+=r.dm;IW.sound.coin(1,0.35);}
-  else combo(r.money);
+  if(d.auto){autoMoney+=r.money;autoDm+=r.dm;}
   pop(d,r);
   if(Math.random()<S.rerollChance(s))setTimeout(()=>startRoll(d,d.auto),60);
- }
- // 手で振ったダイスが続けて着地するとコンボ。音程が上がって、HIT数と合計を表示
- let comboN=0,comboM=0,comboT=0,comboHide=0;
- function combo(money){
-  const now=performance.now();
-  if(now-comboT>700){comboN=0;comboM=0;}
-  comboN++;comboM+=money;comboT=now;
-  IW.sound.coin(comboN);
-  if(comboN>=5&&els.combo){els.combo.hidden=false;els.combo.innerHTML=`<b>${comboN}</b> HIT <span>+$${F(comboM)}</span>`;els.combo.classList.remove('bump');void els.combo.offsetWidth;els.combo.classList.add('bump');
-   clearTimeout(comboHide);comboHide=setTimeout(()=>{if(els.combo)els.combo.hidden=true;},1100);}
  }
  function pop(d,r){
   if(pops>=MAX_POPS)return;pops++;
