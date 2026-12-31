@@ -497,7 +497,7 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
  }
  function toast(msg,ms){const t=els.toast;if(!t)return;t.textContent=msg;t.hidden=false;clearTimeout(t._h);t._h=setTimeout(()=>t.hidden=true,ms);}
  function onSide(e){
-  const b=e.target.closest('button[data-buy],button[data-cap],button[data-dmb],button[data-dmunlock],button[data-mup],button[data-area],button[data-skill],button[data-prestige]');if(!b||b.disabled)return;
+  const b=e.target.closest('button[data-buy],button[data-cap],button[data-dmb],button[data-dmunlock],button[data-mup],button[data-area],button[data-skill],button[data-prestige],button[data-wipe]');if(!b||b.disabled)return;
   if(b.dataset.buy){if(S.buy(s,b.dataset.buy,buyQty)){syncDice();IW.sound.buy();}}
   else if(b.dataset.dmunlock){if(S.unlockDM(s)){IW.sound.fanfare();}if(s.dmOn)toast('ダークマター解放！ ダイスを振るとDMが貯まる。「スキル」タブでスキルツリーへ',4000);}
   else if(b.dataset.mup){if(S.buyMup(s,b.dataset.mup))IW.sound.buy();}
@@ -505,6 +505,11 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   else if(b.dataset.dmb){if(S.buyDmb(s))IW.sound.buy();}
   else if(b.dataset.area){if(S.buyArea(s))IW.sound.buy();}
   else if(b.dataset.skill){const id=b.dataset.skill;if(S.buySkill(s,id)){const n=S.SK[id];(id.startsWith('unlock_')||id==='area'||id==='idle'?IW.sound.fanfare:IW.sound.buy)();if(id.startsWith('unlock_'))celebrate(n.dice);else if(id==='idle')toast('放置モード解放！ 左上のボタンかIキーで切り替え',3500);else if(id==='area')toast('エリア解放！ カーソルのまわりもまとめて振れる',3000);}}
+  else if(b.dataset.wipe){
+   if(confirm('INCRE DICEのデータを全部リセットしますか？\nお金・DM・ダイス・強化・スキル・スター・記録がすべて消えます。')&&confirm('本当に消しますか？元には戻せません。')){
+    s=S.fresh();IW.store.remove(KEY);moving.clear();dice.length=0;syncDice();R.dirty();tab='shop';save();toast('全部リセットしました。ダイス1個からスタート！',3500);
+   }
+  }
   else if(b.dataset.prestige){
    const g=S.starGain(s);
    if(g&&confirm(`転生しますか？\nお金・DM・ダイス・強化・スキルはリセットされ、スターが ${g} 個増えます（収入とDM +${g*10}%）。`)){S.prestige(s);syncDice();tab='shop';save();toast(`転生！ スター ${s.stars} 個`,4000);}
@@ -603,7 +608,8 @@ if(typeof document!=='undefined'&&typeof IW!=='undefined')(()=>{
   const g=S.starGain(s),next=Math.pow(S.starsFor(s.allTime)+1,3)*1e8;
   return `<div class="dx-prestige"><h3>転生</h3><p>これまでに稼いだお金の合計に応じてスターがもらえます。お金・DM・ダイス・強化・スキルはリセットされますが、<b>スター1つにつき収入とDMが+10%</b>されます。</p>
    <dl><dt>いまのスター</dt><dd>★${s.stars}（+${s.stars*10}%）</dd><dt>累計のお金</dt><dd>$${F(s.allTime)}</dd><dt>累計のDM</dt><dd>${F(s.allDm)}</dd><dt>最高の1投</dt><dd>$${F(s.best)}</dd><dt>振った回数</dt><dd>${F(s.rolls)}回</dd><dt>転生でもらえるスター</dt><dd class="big">+${g}</dd><dt>次のスターまで</dt><dd>累計 $${F(next)}</dd></dl>
-   <button class="dx-gold" data-prestige="1" ${g?'':'disabled'}>${g?`転生する（★+${g}）`:'まだ転生できません'}</button></div>`;
+   <button class="dx-gold" data-prestige="1" ${g?'':'disabled'}>${g?`転生する（★+${g}）`:'まだ転生できません'}</button></div>
+   <div class="dx-reset"><button data-wipe="1">データを全部リセット</button><small>スターも記録もすべて消えて、ダイス1個からやり直します。</small></div>`;
  }
  if(typeof window!=='undefined'){addEventListener('pagehide',()=>mounted&&save());document.addEventListener('visibilitychange',()=>{if(document.hidden&&mounted)save();});}
  IW.register({
